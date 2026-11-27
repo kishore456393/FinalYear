@@ -1,0 +1,50 @@
+# Data model (PostgreSQL 16)
+
+The organization is the root record. Each organization-owned table has an `org_id`. Foreign keys to another organization-owned row include `org_id` so the database rejects cross-organization links.
+```sql
+CREATE TABLE orgs (id uuid PRIMARY KEY, name text NOT NULL, created_at timestamptz DEFAULT now());
+CREATE TABLE users (id uuid PRIMARY KEY, org_id uuid NOT NULL REFERENCES orgs, email text UNIQUE NOT NULL,
+  password_hash text NOT NULL, role text NOT NULL CHECK (role IN ('admin','manager')), is_active bool DEFAULT true,
+  created_at timestamptz DEFAULT now(), UNIQUE (org_id, id));
+CREATE TABLE employees (id uuid PRIMARY KEY, org_id uuid NOT NULL REFERENCES orgs, employee_code text NOT NULL,
+  full_name text NOT NULL, department text, is_active bool DEFAULT true,
+  UNIQUE (org_id, id), UNIQUE (org_id, employee_code));
+CREATE TABLE consents (id uuid PRIMARY KEY, org_id uuid NOT NULL REFERENCES orgs, employee_id uuid NOT NULL,
+  purpose text NOT NULL, given_at timestamptz NOT NULL, withdrawn_at timestamptz,
+  FOREIGN KEY (org_id, employee_id) REFERENCES employees (org_id, id));
+CREATE TABLE face_embeddings (id uuid PRIMARY KEY, org_id uuid NOT NULL REFERENCES orgs, employee_id uuid NOT NULL,
+  ciphertext bytea NOT NULL, nonce bytea NOT NULL, key_id text NOT NULL, model_version text NOT NULL,
+  created_at timestamptz DEFAULT now(),
+  FOREIGN KEY (org_id, employee_id) REFERENCES employees (org_id, id) ON DELETE CASCADE);
+CREATE TABLE cameras (id uuid PRIMARY KEY, org_id uuid NOT NULL REFERENCES orgs, name text NOT NULL,
+  rtsp_url_encrypted text NOT NULL, location text, is_active bool DEFAULT true, UNIQUE (org_id, id));
+CREATE TABLE zones (id uuid PRIMARY KEY, org_id uuid NOT NULL REFERENCES orgs, camera_id uuid NOT NULL,
+  name text NOT NULL, polygon jsonb NOT NULL, assigned_employee_id uuid, shift text,
+  UNIQUE (org_id, camera_id, id),
+  FOREIGN KEY (org_id, camera_id) REFERENCES cameras (org_id, id),
+  FOREIGN KEY (org_id, assigned_employee_id) REFERENCES employees (org_id, id));
+CREATE TABLE events (id uuid NOT NULL, org_id uuid NOT NULL REFERENCES orgs, camera_id uuid NOT NULL, zone_id uuid,
+  employee_id uuid, identity_confidence real, activity text NOT NULL
+  CHECK (activity IN ('phone_use','inactivity','resting','extended_interaction')),
+  started_at timestamptz NOT NULL, ended_at timestamptz, rule_fired_at timestamptz NOT NULL, confidence real,
+  status text NOT NULL DEFAULT 'new' CHECK (status IN ('new','confirmed','rejected')),
+  evidence_status text NOT NULL DEFAULT 'pending' CHECK (evidence_status IN ('pending','ready','unavailable')),
+  clip_key text, snapshot_key text, created_at timestamptz DEFAULT now(),
+  PRIMARY KEY (org_id, id),
+  FOREIGN KEY (org_id, camera_id) REFERENCES cameras (org_id, id),
+  FOREIGN KEY (org_id, camera_id, zone_id) REFERENCES zones (org_id, camera_id, id),
+  FOREIGN KEY (org_id, employee_id) REFERENCES employees (org_id, id));
+CREATE INDEX events_org_ts ON events (org_id, started_at DESC);
+CREATE INDEX events_org_emp ON events (org_id, employee_id, started_at DESC);
+CREATE TABLE audit_log (id bigserial PRIMARY KEY, org_id uuid NOT NULL REFERENCES orgs, user_id uuid NOT NULL,
+  action text NOT NULL, target_type text, target_id uuid, at timestamptz DEFAULT now(), ip inet,
+  media_url_expires_at timestamptz,
+  FOREIGN KEY (org_id, user_id) REFERENCES users (org_id, id));
+```
+## Storage notes
+
+- Store only encrypted templates in PostgreSQL. Inference loads encrypted records for its organization and decrypts and compares them in memory. There is no database vector index. See [Security](SECURITY.md) for keys and rotation.
+- Use the same event ID on every retry. Insert the event and its pending evidence state together. Acknowledge the Redis message only after commit. Process evidence independently with deterministic object keys. Set it to unavailable if the clip cannot be recovered.
+- Only a redacted object in the event's organization can be marked ready. Keep the object IDs needed for privacy cleanup in a restricted, durable record until cleanup and applicable backups expire. Clear links and remove objects and pending uploads under [Privacy and consent](PRIVACY.md).
+- Use `new`, `confirmed`, and `rejected` for review status. Display a new extended-interaction alert as “Needs review”.
+- Audit targets can refer to several resource types. Validate the target's organization when writing the record. Record each signed media URL's expiry and omit the URL itself.

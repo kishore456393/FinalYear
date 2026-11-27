@@ -1,0 +1,30 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: pip install ruff pytest pip-audit
+      - run: ruff check services && ruff format --check services
+      - run: |
+          for d in services/api services/inference; do
+            if [ -f "$d/requirements.txt" ]; then pip install -r "$d/requirements.txt" && (cd $d && pytest -q); pip-audit -r "$d/requirements.txt"; fi
+          done
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - run: |
+          if [ -f services/web/package.json ]; then cd services/web && npm ci && npm run lint --if-present && npm run build && npm audit --audit-level=high; fi
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: gitleaks/gitleaks-action@v2
+        env: {GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}

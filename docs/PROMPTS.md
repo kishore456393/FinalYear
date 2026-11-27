@@ -1,0 +1,13 @@
+# Codex build order (one prompt per task; review each diff; run `make lint test`)
+1. "Read AGENTS.md and docs/. Scaffold services/api (FastAPI) with /health, config, structured logging, Dockerfile (non-root). Add tests."
+2. "Add SQLAlchemy models + Alembic migration from docs/DATA_MODEL.md. Use the db-migration skill."
+3. "Implement login and refresh without an access token. Put tokens only in HttpOnly cookies. Add argon2 password hashing, RBAC, rate limits, and CSRF protection."
+4. "Implement employee consent and background enrollment using shared ml/face. Save encrypted templates and keep them out of public API responses."
+5. "Scaffold services/inference: RTSP reader with reconnect, YOLO detect + BoT-SORT tracking, publish tracks to Redis. Test with a looped video via MediaMTX."
+6. "Match eligible templates in inference memory using shared ml/face. Test track resets, conflicting matches, withdrawal, and the Unidentified result. Show the roster only as a hint."
+7. "Implement rules one at a time (inactivity, resting, phone, interaction) using the cv-pipeline skill."
+8. "Persist a stable event ID and pending evidence before acknowledging Redis. Retry redacted evidence uploads separately. Send live alerts only after commit."
+9. "Build the manager web flow with API-only signed media URLs and basic review. Show new extended interactions as Needs review. Add Playwright tests."
+10. "Analytics endpoints + dashboard charts; notifications (Telegram/email/web push)."
+11. "Run /security-audit on whole repo; fix findings. Add Prometheus metrics + Grafana."
+12. "Run evaluate-model on test set; fill docs/EVALUATION.md. Prepare demo script."

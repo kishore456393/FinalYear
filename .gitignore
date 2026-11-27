@@ -1,0 +1,11 @@
+.env
+*.pt
+*.onnx
+__pycache__/
+.venv/
+node_modules/
+.next/
+data/
+*.mp4
+*.log
+.DS_Store

@@ -1,0 +1,43 @@
+# Skeleton: services api/inference/web get Dockerfiles from Codex tasks 1, 5, 9.
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    env_file: .env
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD-SHELL","pg_isready -U $${POSTGRES_USER}"], interval: 10s, retries: 5}
+    networks: [backend]            # no published port
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server","--appendonly","yes"]
+    volumes: [redisdata:/data]
+    networks: [backend]            # no published port
+  minio:
+    image: minio/minio
+    command: server /data --console-address ":9001"
+    env_file: .env
+    volumes: [miniodata:/data]
+    networks: [backend]
+  mediamtx:
+    image: bluenviron/mediamtx:latest
+    ports: ["8554:8554","8888:8888"]
+    networks: [backend, public]
+  api:
+    build: ./services/api
+    env_file: .env
+    depends_on: [postgres, redis, minio]
+    ports: ["8000:8000"]
+    networks: [backend, public]
+  inference:
+    build: ./services/inference
+    env_file: .env
+    depends_on: [redis]
+    networks: [backend]
+    # GPU: add `deploy.resources.reservations.devices` (nvidia) when using a GPU
+  web:
+    build: ./services/web
+    env_file: .env
+    depends_on: [api]
+    ports: ["3000:3000"]
+    networks: [public]
+volumes: {pgdata: {}, redisdata: {}, miniodata: {}}
+networks: {backend: {internal: true}, public: {}}
