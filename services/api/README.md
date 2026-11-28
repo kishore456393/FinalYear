@@ -24,6 +24,8 @@ from the project root. To list the tables, run
 
 ## Create the first demo manager
 
+For the browser-based first run, configure `SETUP_TOKEN` in `.env` using a value generated with `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Open the website and follow the setup link. Setup creates the demo organization and closes permanently. The terminal command below remains available for administrative use.
+
 After building the API image and applying the migrations, run this from the
 project root. Replace the example email with your manager's email address.
 

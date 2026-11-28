@@ -14,8 +14,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.database import create_database_engine, create_session_factory
+from app.core.password_policy import is_acceptable_password
 from app.core.security import hash_password
 from app.models import Organization, User
+from app.repositories.setup import setup_state
 from app.services.auth import normalize_email
 
 
@@ -30,8 +32,8 @@ def read_password() -> str:
         confirmation = getpass("Confirm manager password: ")
     if password != confirmation:
         raise BootstrapError("Passwords do not match.")
-    if not 15 <= len(password) <= 128:
-        raise BootstrapError("Use a password between 15 and 128 characters.")
+    if not is_acceptable_password(password):
+        raise BootstrapError("Use 15 to 128 characters and avoid common passwords.")
     return password
 
 
@@ -64,6 +66,7 @@ async def create_manager(
     try:
         factory = create_session_factory(engine)
         async with factory.begin() as session:
+            state = await setup_state(session, lock=True)
             org_id = await select_organization(session, org_id, org_name)
             session.add(
                 User(
@@ -74,6 +77,7 @@ async def create_manager(
                     role="manager",
                 )
             )
+            state.completed = True
         return org_id
     finally:
         await engine.dispose()

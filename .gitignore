@@ -1,4 +1,5 @@
 .env
+.vscode/
 *.pt
 *.onnx
 __pycache__/

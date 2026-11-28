@@ -14,6 +14,8 @@ Biometric embeddings, employee identities, evidence clips, camera credentials, m
 
 ## Sessions
 
+First-run setup requires a private generated environment token of at least 32 characters, origin and CSRF checks, and rate limiting. A weak configured token keeps setup unavailable and produces a log message that omits the token. Web and terminal manager creation use the same 15 to 128 character password rule and case-insensitive local blocklist. The database serializes setup with terminal manager creation and permanently records completion. Remove the setup token from local configuration after setup and use HTTPS outside local development.
+
 Set access and refresh tokens only in HttpOnly cookies. Use Secure cookies over HTTPS and never include the tokens in response bodies or logs. Login and refresh do not require an access token. Refresh requires a valid refresh cookie, rotates it on use, and rejects reused or revoked sessions.
 
 ## Embedding keys

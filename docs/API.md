@@ -4,6 +4,8 @@
 
 ### Manager sign-in design
 
+First-run setup uses `GET /auth/setup` to indicate availability and `POST /auth/setup` to create the first demo manager. Setup requires a configured setup token, browser origin and CSRF checks, and is rate limited. It returns 404 once permanently closed. The token and password are accepted only in the request body and are never returned or logged.
+
 For the local single-organization demo, the API uses `AUTH_ORG_ID` from server configuration and looks up the manager within that organization. Send `POST /auth/login` with JSON fields `email` and `password`, the configured `FRONTEND_ORIGIN` in the `Origin` header, and `X-CSRF-Protection: 1`. A frontend on another port uses a credentialed request. Login normalizes the email the same way as the bootstrap command. Invalid credentials, an inactive account, a wrong role, and a wrong organization all receive the same generic `401`. Invalid request fields receive a generic `422`.
 
 Successful login returns `204 No Content` and issues a 10-minute access JWT and an eight-hour refresh JWT by default. Both cookies are host-only, HttpOnly, Secure by default, and SameSite=Lax. The `access_token` cookie uses path `/` and `refresh_token` uses `/auth`. Store the signing key in the environment with at least 32 bytes of randomly generated secret material. Login is unavailable until an organization is configured.

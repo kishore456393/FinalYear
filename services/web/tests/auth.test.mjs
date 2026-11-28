@@ -1,9 +1,32 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { authPost, refreshSession } from "../lib/auth-browser.ts";
+import { authPost, refreshSession, signInMessage } from "../lib/auth-browser.ts";
 import { authCookie, callAuthApi, forwardCookie, isAuthAction } from "../lib/auth-server.ts";
 import { safeDestination } from "../lib/sections.ts";
+
+for (const [status, expected] of [
+  [401, "The email or password is incorrect."],
+  [429, "Too many attempts. Wait a moment and try again."],
+  [503, "Sign-in is not set up yet. Ask your administrator to finish first-run setup."],
+  [500, "Something went wrong. Try again."],
+]) {
+  test(`sign-in displays a safe message for HTTP ${status}`, async (context) => {
+    const email = "fake@example.invalid";
+    const password = "synthetic-password";
+    context.mock.method(globalThis, "fetch", async () => new Response(`${email} ${password}`, { status }));
+    const message = signInMessage(await authPost("login", { email, password }));
+    assert.equal(message, expected);
+    assert.equal(message.includes(email), false);
+    assert.equal(message.includes(password), false);
+  });
+}
+
+test("sign-in displays a safe message on a network failure", async (context) => {
+  context.mock.method(globalThis, "fetch", async () => { throw new Error("network error"); });
+  const status = await authPost("login", { email: "fake@example.invalid", password: "synthetic-password" });
+  assert.equal(signInMessage(status), "Can't reach the sign-in service. Try again shortly.");
+});
 
 test("return destinations stay within the manager dashboard", () => {
   for (const path of ["/overview", "/employees", "/live", "/alerts", "/reports"]) {

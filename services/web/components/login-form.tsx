@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 
-import { authPost, refreshSession } from "../lib/auth-browser";
+import { authPost, refreshSession, signInMessage } from "../lib/auth-browser";
 import { Button, Input } from "./ui";
 
 type Props = { destination: string; resume: boolean; expired: boolean };
@@ -40,10 +40,7 @@ export function LoginForm({ destination, resume, expired }: Props) {
       window.location.replace(`${destination}?recovered=1`);
       return;
     }
-    setNotice(status === 401 ? "The email or password is incorrect."
-      : status === 429 ? "Too many attempts. Wait a moment and try again."
-      : status === 422 ? "Enter a valid email and password."
-      : "Sign-in is temporarily unavailable. Try again shortly.");
+    setNotice(signInMessage(status));
     setBusy(false);
   }
 

@@ -2,7 +2,7 @@ function apiUrl(path: string): URL {
   return new URL(path, process.env.API_ORIGIN ?? "http://127.0.0.1:8000");
 }
 
-export const authActions = ["login", "refresh", "logout", "session"] as const;
+export const authActions = ["login", "refresh", "logout", "session", "setup"] as const;
 type AuthAction = (typeof authActions)[number];
 
 export function isAuthAction(value: string): value is AuthAction {
@@ -10,7 +10,7 @@ export function isAuthAction(value: string): value is AuthAction {
 }
 
 export function authCookie(action: AuthAction): string | undefined {
-  if (action === "login") return undefined;
+  if (action === "login" || action === "setup") return undefined;
   return action === "refresh" ? "refresh_token" : "access_token";
 }
 
@@ -18,10 +18,11 @@ export async function callAuthApi(
   action: AuthAction,
   headers: Headers,
   body?: string,
+  method?: "GET" | "POST",
 ): Promise<Response | undefined> {
   try {
     return await fetch(apiUrl(`/auth/${action}`), {
-      method: action === "session" ? "GET" : "POST",
+      method: method ?? (action === "session" ? "GET" : "POST"),
       headers,
       body,
       cache: "no-store",

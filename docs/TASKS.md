@@ -18,6 +18,8 @@ The original plan did not record hours or prompt choices for these tasks.
 
 ## Phase A — Manager sign-in and website shell
 
+- [x] First-run setup creates the initial manager and closes permanently. Configured organization IDs are created or reused, and existing manager sign-in was verified after rebuilding.
+
 | Day | Task | Hours | Workflow and model | Acceptance criteria | How to test |
 |---|---|---:|---|---|---|
 | 1 | ✓ 2.1 Design sign-in and add manager accounts | 5.5 | Plan-first · Sol Medium | Define the session and organization checks. A manager account can be created with a hash and a role. | Verify the hash and test duplicate accounts, disabled accounts, and organization scope. |
@@ -76,3 +78,13 @@ The original plan did not record hours or prompt choices for these tasks.
 - **Day 20 · 5–6 hours.** Rehearse from a fresh start. Verify the fallback clip and the demo video, and fix or document any remaining limits.
 
 After the demo, use the [target production design](ARCHITECTURE.md#target-production-design) to plan durable event delivery, private object storage, approved live video, deployment, and operational checks.
+
+## Hardening list (deferred)
+
+- **Before any shared or network-accessible demo** — Request-body size limits at the web proxy and API (413).
+- **Before any shared or network-accessible demo** — Proxy trust and real client IP for rate limiting.
+- **Before production** — Shared rate-limit counters before multiple API workers.
+- **Before production** — Rehash-on-login using `check_needs_rehash`.
+- **Before production** — Warm the dummy hash at startup.
+- **Before production** — Pin container images (including MediaMTX) to reviewed versions or digests.
+- **Before production** — Larger compromised-password list.

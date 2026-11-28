@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+from anyio import CapacityLimiter
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -17,8 +18,10 @@ from app.routers.auth import (
 )
 from app.routers.auth import router as auth_router
 from app.routers.health import router as health_router
+from app.routers.setup import router as setup_router
 from app.services.login import AuthRateLimit, LoginLimited, LoginService
 from app.services.sessions import InvalidSession, SessionService, WrongRole
+from app.services.setup import SetupService
 
 
 async def invalid_request(
@@ -38,6 +41,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         repository = ReadinessRepository(config)
         app.state.readiness = repository
+        app.state.config = config
+        app.state.database_sessions = create_session_factory(repository.engine)
+        app.state.setup = SetupService(config, app.state.database_sessions)
+        app.state.setup_limits = AuthRateLimit(config)
+        app.state.dynamic_login_rate = AuthRateLimit(config)
+        app.state.dynamic_login_capacity = CapacityLimiter(
+            config.auth_max_concurrent_checks
+        )
         try:
             app.state.sessions = (
                 SessionService(config, create_session_factory(repository.engine))
@@ -68,4 +79,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_exception_handler(Exception, unexpected_error)
     app.include_router(health_router)
     app.include_router(auth_router)
+    app.include_router(setup_router)
     return app
