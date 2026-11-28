@@ -2,6 +2,14 @@
 
 ## Demo mode
 
+### Manager sign-in design
+
+For the local single-organization demo, the API will take the organization ID from server configuration and find the manager within that organization. Login normalizes the email the same way as the bootstrap command. Invalid credentials, an inactive account, a wrong role, and a wrong organization all receive the same generic credential error.
+
+Login will issue a 10-minute access JWT and a refresh JWT with an eight-hour maximum from the original login. Both cookies will be host-only, HttpOnly, Secure by default, and SameSite=Lax. The access cookie uses path `/` and the refresh cookie uses `/auth`. Refresh works with a valid refresh cookie even if the access cookie is expired or missing. Rotation replaces both cookies and invalidates the old refresh token. Reuse revokes the session. Logout revokes the session and clears both cookies.
+
+Task 2.1 adds the account foundation and `COOKIE_SECURE` setting. Login, cookies, and rate limits are scheduled for Task 2.2. Refresh, logout, server-side role checks, and protection against cross-site writes follow in Task 2.3. Use HTTPS and `COOKIE_SECURE=true` in production. Test the same setting in the demo browser on `http://localhost` and use local HTTPS if the browser requires it.
+
 Use the session, pagination, and authorization rules below. Managers can list and add employees, record or withdraw consent, enroll faces, view alerts and reports, review events, export CSV, and open approved media within their organization. Browser responses contain enrollment status and identity results. Keep photos, readable embeddings, camera source values, and credentials out of responses and logs.
 
 | Contract | Demo behavior |
