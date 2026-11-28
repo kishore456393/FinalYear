@@ -10,7 +10,13 @@ Successful login returns `204 No Content` and issues a 10-minute access JWT and 
 
 The single demo process limits all login attempts per account, per client IP, and across the service. When a limit is reached, the API returns `429` with `Retry-After` in seconds. These counters reset on restart. Use HTTPS and `COOKIE_SECURE=true` in production. Test the same setting in the demo browser on `http://localhost` and use local HTTPS if the browser requires it.
 
-Task 2.3 adds refresh rotation, logout, server-side session and role checks, and cross-site write protection for protected routes. Refresh will accept a valid refresh cookie while the access cookie is expired or missing. Rotation will replace both cookies and invalidate the prior refresh token. Logout or refresh token reuse will revoke the session.
+| Method | Path | Session behavior |
+|---|---|---|
+| GET | /auth/session | Return the current manager's `user_id`, `org_id`, and `role` after validating the access cookie and checking the active session and current account in PostgreSQL. |
+| POST | /auth/refresh | Use only the refresh cookie. Rotation replaces both cookies, keeps the original session expiry, and invalidates the prior refresh token. Reusing a rotated token revokes the entire session. |
+| POST | /auth/logout | Use a valid access cookie to revoke the session in PostgreSQL and clear both cookies. |
+
+Refresh, logout, and authenticated browser writes require the configured `Origin` and `X-CSRF-Protection: 1`. The session endpoints have a separate per-IP and service-wide rate limit. The frontend should send one refresh request at a time. Sign in again if the session is revoked or expired.
 
 Use the session, pagination, and authorization rules below. Managers can list and add employees, record or withdraw consent, enroll faces, view alerts and reports, review events, export CSV, and open approved media within their organization. Browser responses contain enrollment status and identity results. Keep photos, readable embeddings, camera source values, and credentials out of responses and logs.
 

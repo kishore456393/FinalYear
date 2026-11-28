@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from http.cookies import SimpleCookie
 from unittest.mock import AsyncMock
 from uuid import UUID
@@ -11,7 +12,7 @@ from pydantic import SecretStr
 from app.core.config import Settings
 from app.core.security import hash_password
 from app.main import create_app
-from app.models import User
+from app.models import AuthSession, User
 
 ORG_ID = UUID(int=1)
 SIGNING_KEY = "test-only signing key " * 2
@@ -59,6 +60,23 @@ def login_api(
         side_effect=lambda _session, org, email: accounts.get((org, email))
     )
     monkeypatch.setattr("app.services.auth.find_user_by_email", find)
+    records: dict[tuple[UUID, UUID], AuthSession] = {}
+
+    async def add(_database: object, record: AuthSession) -> None:
+        records[record.org_id, record.id] = record
+
+    async def lookup(
+        _database: object, org_id: UUID, session_id: UUID, user_id: UUID, *, lock: bool
+    ) -> tuple[AuthSession, User] | None:
+        record = records.get((org_id, session_id))
+        if record is not None and record.user_id == user_id:
+            for (account_org, _), user in accounts.items():
+                if account_org == org_id and user.id == user_id:
+                    return record, user
+        return None
+
+    monkeypatch.setattr("app.services.sessions.add_session", add)
+    monkeypatch.setattr("app.services.sessions.find_session", lookup)
     settings = Settings(
         database_url="postgresql+asyncpg://test@localhost/test",
         redis_url="redis://localhost/0",
@@ -223,3 +241,133 @@ def test_ip_limit_covers_different_accounts(
     )
     assert response.status_code == 429
     assert find.await_count == 5
+
+
+def sign_in(client: TestClient) -> None:
+    response = client.post(
+        "/auth/login",
+        headers=HEADERS,
+        json={"email": "manager@example.test", "password": PASSWORD},
+    )
+    assert response.status_code == 204
+
+
+def test_refresh_works_without_access_cookie_and_reuse_revokes(
+    login_api: tuple[TestClient, AsyncMock], caplog: pytest.LogCaptureFixture
+) -> None:
+    client, _ = login_api
+    sign_in(client)
+    old_refresh = client.cookies["refresh_token"]
+    original = jwt.decode(
+        old_refresh,
+        SIGNING_KEY,
+        algorithms=["HS256"],
+        audience="workplace-manager",
+    )
+    client.cookies.delete("access_token")
+    assert client.get("/auth/session").status_code == 401
+
+    response = client.post("/auth/refresh", headers=HEADERS)
+    assert response.status_code == 204 and not response.content
+    new_refresh = client.cookies["refresh_token"]
+    rotated = jwt.decode(
+        new_refresh,
+        SIGNING_KEY,
+        algorithms=["HS256"],
+        audience="workplace-manager",
+    )
+    assert original["jti"] != rotated["jti"]
+    assert original["sid"] == rotated["sid"]
+    assert original["exp"] == rotated["exp"]
+    assert client.get("/auth/session").json() == {
+        "user_id": str(UUID(int=2)),
+        "org_id": str(ORG_ID),
+        "role": "manager",
+    }
+
+    client.cookies.delete("refresh_token")
+    reused = client.post(
+        "/auth/refresh",
+        headers={**HEADERS, "Cookie": f"refresh_token={old_refresh}"},
+    )
+    assert reused.status_code == 401
+    assert reused.json() == {"detail": "Invalid session."}
+    assert client.get("/auth/session").status_code == 401
+    assert old_refresh not in caplog.text + reused.text
+    assert new_refresh not in caplog.text + reused.text
+
+
+def test_logout_requires_csrf_and_revokes_both_tokens(
+    login_api: tuple[TestClient, AsyncMock],
+) -> None:
+    client, _ = login_api
+    sign_in(client)
+    access = client.cookies["access_token"]
+    refresh = client.cookies["refresh_token"]
+    assert client.post("/auth/logout", headers={"Origin": ORIGIN}).status_code == 403
+    assert (
+        client.post(
+            "/auth/refresh",
+            headers={**HEADERS, "Origin": "https://other.example.test"},
+        ).status_code
+        == 403
+    )
+    assert client.get("/auth/session").status_code == 200
+
+    response = client.post("/auth/logout", headers=HEADERS)
+    assert response.status_code == 204 and not response.content
+    bars = SimpleCookie()
+    for cookie in response.headers.get_list("set-cookie"):
+        bars.load(cookie)
+    assert bars["access_token"]["path"] == "/"
+    assert bars["refresh_token"]["path"] == "/auth"
+    assert all(cookie["max-age"] == "0" for cookie in bars.values())
+    revoked_access = client.get(
+        "/auth/session", headers={"Cookie": f"access_token={access}"}
+    )
+    assert revoked_access.status_code == 401
+    revoked_refresh = client.post(
+        "/auth/refresh", headers={**HEADERS, "Cookie": f"refresh_token={refresh}"}
+    )
+    assert revoked_refresh.status_code == 401
+
+
+@pytest.mark.parametrize("field", ["exp", "org_id", "token_use", "sub"])
+def test_invalid_access_claims_are_rejected(
+    login_api: tuple[TestClient, AsyncMock],
+    field: str,
+) -> None:
+    client, _ = login_api
+    sign_in(client)
+    token = client.cookies["access_token"]
+    claims = jwt.decode(
+        token,
+        SIGNING_KEY,
+        algorithms=["HS256"],
+        audience="workplace-manager",
+    )
+    claims[field] = {
+        "exp": datetime.now(UTC) - timedelta(minutes=1),
+        "org_id": str(UUID(int=5)),
+        "token_use": "refresh",
+        "sub": str(UUID(int=6)),
+    }[field]
+    invalid = jwt.encode(claims, SIGNING_KEY, algorithm="HS256")
+    response = client.get(
+        "/auth/session", headers={"Cookie": f"access_token={invalid}"}
+    )
+    assert response.status_code == 401
+
+
+def test_role_and_active_status_are_checked_on_every_request(
+    login_api: tuple[TestClient, AsyncMock],
+) -> None:
+    client, find = login_api
+    sign_in(client)
+    manager = find.side_effect(None, ORG_ID, "manager@example.test")
+    manager.role = "admin"
+    assert client.get("/auth/session").status_code == 403
+    manager.role = "manager"
+    manager.is_active = False
+    assert client.get("/auth/session").status_code == 401
+    assert client.post("/auth/refresh", headers=HEADERS).status_code == 401

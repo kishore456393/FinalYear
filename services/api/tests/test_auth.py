@@ -1,18 +1,31 @@
 import asyncio
 import logging
+import sys
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
+from secrets import token_urlsafe
 from unittest import TestCase
 from unittest.mock import patch
 from uuid import UUID, uuid4
+
+from pydantic import SecretStr
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app.commands import create_manager
 from app.core.config import Settings
 from app.core.database import create_database_engine, create_session_factory
 from app.core.security import hash_password, verify_password
-from app.models import Organization, User
+from app.models import AuthSession, Organization, User
 from app.repositories.users import find_user_by_email
 from app.services.auth import InvalidCredentials, authenticate_manager
+from app.services.login import LoginService
+from app.services.sessions import (
+    InvalidSession,
+    SessionService,
+    SessionTokens,
+    refresh_digest,
+)
 
 FAKE_PASSWORD = "test-only manager password 29"
 WRONG_PASSWORD = "test-only incorrect password 72"
@@ -228,5 +241,85 @@ def run_database_checks() -> None:
     print("PostgreSQL account setup, organization isolation, and leak checks passed.")
 
 
+async def run_session_checks() -> None:
+    settings = Settings()
+    engine = create_database_engine(settings)
+    try:
+        factory = create_session_factory(engine)
+        async with factory() as database:
+            org_id = await database.scalar(
+                select(Organization.id).where(Organization.name == "Migration Demo Org")
+            )
+            wrong_org_id = await database.scalar(
+                select(Organization.id).where(Organization.name == "Other Test Org")
+            )
+        if org_id is None or wrong_org_id is None:
+            raise AssertionError("Session smoke test organizations are missing.")
+        config = settings.model_copy(
+            update={"auth_org_id": org_id, "jwt_secret": SecretStr(token_urlsafe(32))}
+        )
+        service = SessionService(config, factory)
+        login = LoginService(config, service)
+        tokens = await login.login(MANAGER_EMAIL, FAKE_PASSWORD, "test-client")
+        claims = service.decode(tokens.refresh, "refresh")
+        async with factory() as database:
+            record = await database.get(AuthSession, (org_id, claims.session_id))
+            if record is None or record.refresh_digest != refresh_digest(
+                claims.token_id
+            ):
+                raise AssertionError("Login did not persist the refresh digest.")
+        try:
+            async with factory.begin() as database:
+                database.add(
+                    AuthSession(
+                        org_id=wrong_org_id,
+                        id=uuid4(),
+                        user_id=claims.user_id,
+                        refresh_digest=record.refresh_digest,
+                        expires_at=record.expires_at,
+                    )
+                )
+        except IntegrityError as error:
+            if getattr(error.orig, "sqlstate", None) != "23503":
+                raise AssertionError("Unexpected constraint error.") from None
+        else:
+            raise AssertionError("Database allowed a session to reference another org.")
+
+        results = await asyncio.gather(
+            service.rotate(tokens.refresh),
+            service.rotate(tokens.refresh),
+            return_exceptions=True,
+        )
+        successes = [result for result in results if isinstance(result, SessionTokens)]
+        if (
+            len(successes) != 1
+            or sum(isinstance(result, InvalidSession) for result in results) != 1
+        ):
+            raise AssertionError("Expected only one concurrent refresh to rotate.")
+        try:
+            await service.access(successes[0].access, "manager")
+        except InvalidSession:
+            pass
+        else:
+            raise AssertionError("Revocation after reuse was not committed.")
+
+        fresh = await login.login(MANAGER_EMAIL, FAKE_PASSWORD, "test-client")
+        await service.logout(fresh.access)
+        try:
+            await service.rotate(fresh.refresh)
+        except InvalidSession:
+            pass
+        else:
+            raise AssertionError("Revocation after logout was not committed.")
+    finally:
+        await engine.dispose()
+    print(
+        "PostgreSQL session storage, tenant constraint, concurrent refresh, and logout passed."
+    )
+
+
 if __name__ == "__main__":
-    run_database_checks()
+    if sys.argv[1:] == ["sessions"]:
+        asyncio.run(run_session_checks())
+    else:
+        run_database_checks()

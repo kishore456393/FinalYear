@@ -12,11 +12,14 @@ ROOT = Path(__file__).resolve().parents[3]
 TABLES = """
 SELECT concat_ws(',', to_regclass('public.alembic_version'),
                       to_regclass('public.cameras'), to_regclass('public.orgs'),
-                      to_regclass('public.users'));
+                      to_regclass('public.users'), to_regclass('public.auth_sessions'));
 """
 ORG_CAMERA_ROWS = """
 SELECT id, name, created_at FROM orgs ORDER BY id;
 SELECT id, org_id, name, rtsp_url_encrypted, location, is_active FROM cameras ORDER BY id;
+"""
+USER_ROWS = """
+SELECT id, org_id, email, role, is_active, created_at FROM users ORDER BY id;
 """
 ORG_CAMERA_CONSTRAINTS = """
 DO $$
@@ -242,6 +245,35 @@ def verify_migration(
     if not before_rows:
         raise RuntimeError("Expected org and camera fixtures before downgrade.")
 
+    user_rows = run("Save user rows", *psql, env=env, input_text=USER_ROWS)
+    run("Upgrade to 0003", *api, "alembic", "upgrade", "0003", env=env)
+    session_tables = f"{head_tables},auth_sessions"
+    if run("Session table check", *psql, env=env, input_text=TABLES) != session_tables:
+        raise RuntimeError("Expected the auth_sessions table after upgrade to 0003.")
+    session_result = run(
+        "PostgreSQL session checks",
+        *api,
+        "python",
+        "-",
+        "sessions",
+        env=env,
+        input_text=account_tests,
+    )
+    expected_sessions = "PostgreSQL session storage, tenant constraint, concurrent refresh, and logout passed."
+    if session_result != expected_sessions:
+        raise RuntimeError("PostgreSQL session checks produced unexpected output.")
+    print(expected_sessions, flush=True)
+
+    verify_target(compose, project, env)
+    run("Downgrade to 0002", *api, "alembic", "downgrade", "0002", env=env)
+    if (
+        run("Session downgrade tables", *psql, env=env, input_text=TABLES)
+        != head_tables
+    ):
+        raise RuntimeError("The 0003 downgrade should remove only auth_sessions.")
+    if run("Check preserved users", *psql, env=env, input_text=USER_ROWS) != user_rows:
+        raise RuntimeError("The 0003 downgrade did not preserve user rows.")
+
     verify_target(compose, project, env)
     run("Downgrade to 0001", *api, "alembic", "downgrade", "0001", env=env)
     if run("Downgrade table check", *psql, env=env, input_text=TABLES) != base_tables:
@@ -261,6 +293,12 @@ def verify_migration(
     ):
         raise RuntimeError("Re-upgrade did not preserve the org and camera rows.")
     run("Re-upgrade user constraints", *psql, env=env, input_text=USER_CONSTRAINTS)
+    run("Re-upgrade to 0003", *api, "alembic", "upgrade", "0003", env=env)
+    if (
+        run("Session re-upgrade tables", *psql, env=env, input_text=TABLES)
+        != session_tables
+    ):
+        raise RuntimeError("Expected auth_sessions after re-upgrade to 0003.")
     print("Migration constraints, downgrade, and re-upgrade passed.", flush=True)
 
 

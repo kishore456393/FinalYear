@@ -10,9 +10,15 @@ from app.core.config import Settings
 from app.core.database import create_session_factory
 from app.core.logging import log_request, unexpected_error
 from app.repositories.readiness import ReadinessRepository
+from app.routers.auth import (
+    invalid_session_response,
+    rate_limited_response,
+    wrong_role_response,
+)
 from app.routers.auth import router as auth_router
 from app.routers.health import router as health_router
-from app.services.login import LoginService
+from app.services.login import AuthRateLimit, LoginLimited, LoginService
+from app.services.sessions import InvalidSession, SessionService, WrongRole
 
 
 async def invalid_request(
@@ -33,11 +39,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         repository = ReadinessRepository(config)
         app.state.readiness = repository
         try:
-            app.state.login = (
-                LoginService(config, create_session_factory(repository.engine))
+            app.state.sessions = (
+                SessionService(config, create_session_factory(repository.engine))
                 if config.auth_org_id is not None
                 else None
             )
+            app.state.login = (
+                LoginService(config, app.state.sessions) if app.state.sessions else None
+            )
+            app.state.session_limits = AuthRateLimit(config)
             yield
         finally:
             await repository.close()
@@ -48,10 +58,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         CORSMiddleware,
         allow_origins=[config.frontend_origin],
         allow_credentials=True,
-        allow_methods=["POST"],
+        allow_methods=["GET", "POST"],
         allow_headers=["Content-Type", "X-CSRF-Protection"],
     )
     app.add_exception_handler(RequestValidationError, invalid_request)
+    app.add_exception_handler(InvalidSession, invalid_session_response)
+    app.add_exception_handler(WrongRole, wrong_role_response)
+    app.add_exception_handler(LoginLimited, rate_limited_response)
     app.add_exception_handler(Exception, unexpected_error)
     app.include_router(health_router)
     app.include_router(auth_router)
