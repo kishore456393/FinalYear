@@ -1,4 +1,20 @@
 # Architecture
+
+The [20-day plan](TASKS.md) defines the final-year demo and its task order. The existing stack in [ADR-001](DECISIONS/ADR-001-stack.md), the MVP in [PRD](PRD.md), the original build order in [Prompts](PROMPTS.md), and the target production design below guide work after the demo. Apply [Security](SECURITY.md) and [Privacy and consent](PRIVACY.md) in both modes.
+
+## Demo mode
+
+1. **Run inference on Windows.** Use a Python 3.11 virtual environment so inference can access the GPU and webcam. PostgreSQL and the API run in Docker. A single private `source` setting selects a video file, webcam index `0`, a phone HTTP/MJPEG URL, or a CCTV RTSP URL. Process one source at a time. YOLO11 detects people and the tracker follows them within the current stream session. Omit source URLs from logs and API responses. [ADR-002](DECISIONS/ADR-002-demo-windows-inference.md)
+2. **Generate annotated MJPEG in inference.** The dashboard displays it in an `<img>` through an API route that forwards bytes from the private inference service. Issuance is audited and the API checks the manager session, organization, signature, and expiry. End the stream by the URL expiry and stop the player if renewal fails. Use synthetic frames while approval or live redaction is pending. [ADR-003](DECISIONS/ADR-003-demo-mjpeg.md)
+3. **Poll for alerts every two seconds.** The manager dashboard fetches committed events through REST, catches up across pages, and deduplicates by event ID. [ADR-004](DECISIONS/ADR-004-demo-alert-polling.md)
+4. **Post events through authenticated REST.** Inference retries with the original event ID and rule-firing timestamp. The API checks the worker's organization and camera, validates any employee link, and saves the event and its evidence status in one transaction. Redis Streams are part of the target production design and are optional for the demo profile. [ADR-005](DECISIONS/ADR-005-demo-event-ingest.md)
+5. **Keep evidence on private disk.** Inference redacts snapshots and short clips before transfer. The API stores them under organization-scoped keys and serves them through authenticated, signed, audited access. MinIO is part of the target production design. [ADR-006](DECISIONS/ADR-006-demo-disk-evidence.md)
+6. **Match faces in inference memory.** A manager enrolls consenting volunteers. Keep the encrypted-template contract described below. The authenticated internal API supplies encrypted records only. Inference decrypts them in memory and expires stale sets. Refresh eligibility through authenticated REST and clear withdrawn identities. If eligibility cannot be confirmed, use **Unidentified**. [ADR-007](DECISIONS/ADR-007-demo-face-matching.md)
+
+All manager routes require server-side role and organization checks. Store password hashes and send session tokens only in HttpOnly cookies. Keep secrets out of Git. Apply `org_id` to all organization-owned tables and queries, with tenant-scoped foreign keys.
+
+## Target production design
+
 ```
 IP cameras (RTSP) -> private MediaMTX -> API live video -> manager dashboard
         |
@@ -8,11 +24,11 @@ IP cameras (RTSP) -> private MediaMTX -> API live video -> manager dashboard
         |
    FastAPI (REST + SSE) -> Next.js manager dashboard -> push/Telegram/email
 ```
-## Services
+### Services
 - inference: samples video, tracks people, matches faces locally, and publishes events. Track state and decrypted templates live in memory.
 - api: auth, roles, employee/camera/zone management, events, analytics, audit log, and signed media delivery. Background workers handle enrollment and event persistence.
 - web: manager UI.
-## Data flow for one event
+### Data flow for one event
 1. When a rule fires, inference assigns a stable event ID. The publisher keeps that ID and the original rule-firing timestamp across retries.
 2. The API worker inserts the event by organization and event ID. In the same database transaction, it records any pending evidence work. It acknowledges the Redis message only after that transaction commits. Replaying the message finds the same event and cannot create a duplicate.
 3. Evidence work uses a deterministic object key based on the organization and event ID. Upload retries reuse that key. A cleanup job removes unreferenced objects after a grace period. The dashboard can show a committed alert while its evidence is pending or unavailable.
@@ -20,21 +36,21 @@ IP cameras (RTSP) -> private MediaMTX -> API live video -> manager dashboard
 
 Measure the alert latency from the original rule-firing timestamp in inference to the first display of that committed alert in the manager's browser. The one-camera target is under five seconds at the 95th percentile, meaning at least 95% of alerts should arrive within the target. Use synchronized clocks and report the activity waiting time and clip readiness separately.
 
-## Face enrollment and matching
+### Face enrollment and matching
 
 - The API background worker uses the shared `ml/face` module to enroll employees after checking consent. It encrypts templates before storage and deletes temporary enrollment images. API request handlers hand off work without running face processing.
 - Inference uses the same module to make face samples and match them in memory. It loads encrypted templates for active, consenting employees through authenticated internal REST, scoped to the worker's assigned organization and cameras. Only enrollment and inference workers decrypt templates, and they do so only in memory. The MVP compares vectors in memory and needs no database vector search.
 - Scope track state to the organization, camera, and stream session. Cache a match once a bounded set of samples supports it. Clear the cached identity on track loss, stream reconnect, a later conflicting face match, or withdrawal. Run later checks only on configured triggers or intervals. Leave the track “Unidentified” after a conflict until fresh, consistent evidence supports a new match. A workstation roster is a review hint and never proves identity.
 - Send a revocation notice after a withdrawal or deletion commits. Inference evicts the affected template and track matches and refreshes its versioned snapshot. Use a short configured validity window and fall back to “Unidentified” if the snapshot is stale. Check eligibility in the same transaction that saves an identity link, including manager corrections. Coordinate with withdrawal so an alert or correction in flight cannot restore a revoked match.
 
-## Video access
+### Video access
 
 Only the API exposes video, clips, or snapshots to the browser. It issues and audits short-lived, signed media URLs and checks the manager session and organization on use. Keep MediaMTX, cameras, and MinIO private. Redact stored evidence before upload as described in [Privacy and consent](PRIVACY.md).
-## Scalability
+### Scalability
 Stateless API (scale horizontally); Redis queue decouples ingest from persistence; one inference worker per camera group; ONNX/TensorRT; event-only storage with retention; event indexes by organization and time.
-## Failure handling
+### Failure handling
 Camera drop -> backoff reconnect + health flag; Redis down -> workers retry; low confidence identity -> Unidentified; DB down -> events buffered in stream.
-## Observability
+### Observability
 /health endpoints, structured JSON logs, Prometheus metrics (fps, latency, queue depth), Grafana dashboard.
-## Future
+### Later deployment options
 Compose -> Kubernetes, multi-GPU, cross-camera Re-ID.

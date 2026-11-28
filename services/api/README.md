@@ -18,6 +18,10 @@ py -3.11 -m venv .venv
 The API reads its settings from the environment. Compose takes the database and
 Redis connection URLs from the root `.env` file.
 
+With Docker running, use `docker compose build api` and then `make migrate`
+from the project root. To list the tables, run
+`docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\dt"'`.
+
 ## Local stack smoke test
 
 From the project root, run `py -3.11 services/api/tests/smoke_local_stack.py`.
