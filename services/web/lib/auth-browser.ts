@@ -1,6 +1,17 @@
 type Credentials = { email: string; password: string };
 let refreshing: Promise<number> | undefined;
 
+export function signInMessage(status: number): string {
+  switch (status) {
+    case 401: return "The email or password is incorrect.";
+    case 429: return "Too many attempts. Wait a moment and try again.";
+    case 503: return "Sign-in is not set up yet. Ask your administrator to finish first-run setup.";
+    // The proxy uses 502 for connection failures, including an upstream 502.
+    case 502: return "Can't reach the sign-in service. Try again shortly.";
+    default: return "Something went wrong. Try again.";
+  }
+}
+
 export async function authPost(
   action: "login" | "refresh" | "logout",
   credentials?: Credentials,
