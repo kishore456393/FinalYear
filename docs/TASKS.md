@@ -18,6 +18,8 @@ The original plan did not record hours or prompt choices for these tasks.
 
 ## Phase A — Manager sign-in and website shell
 
+- [x] First-run setup creates the initial manager and closes permanently. Configured organization IDs are created or reused, and existing manager sign-in was verified after rebuilding.
+
 | Day | Task | Hours | Workflow and model | Acceptance criteria | How to test |
 |---|---|---:|---|---|---|
 | 1 | ✓ 2.1 Design sign-in and add manager accounts | 5.5 | Plan-first · Sol Medium | Define the session and organization checks. A manager account can be created with a hash and a role. | Verify the hash and test duplicate accounts, disabled accounts, and organization scope. |

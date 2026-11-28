@@ -2,6 +2,8 @@
 
 import json
 import os
+import re
+import secrets
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -171,6 +173,7 @@ def verify_target(compose: tuple[str, ...], project: str, env: dict[str, str]) -
     mounts = postgres["volumes"]
     if (
         not project.startswith("m1-mig-")
+        or not re.fullmatch(r"[a-z0-9][a-z0-9-]*[a-z0-9]", project)
         or config["name"] != project
         or url.scheme != "postgresql+asyncpg"
         or url.hostname != "postgres"
@@ -359,9 +362,10 @@ def verify_cleanup(
     print("Existing Docker containers and volumes are unchanged.", flush=True)
 
 
-def run_project(directory: Path) -> int:
-    project = directory.name
-    if not project.startswith("m1-mig-"):
+def run_project(directory: Path, project: str) -> int:
+    if not project.startswith("m1-mig-") or not re.fullmatch(
+        r"[a-z0-9][a-z0-9-]*[a-z0-9]", project
+    ):
         raise RuntimeError("Expected a throwaway migration project.")
     config, env_file = write_compose_config(directory)
     env = {
@@ -404,8 +408,13 @@ def run_project(directory: Path) -> int:
 
 
 def main() -> int:
-    with TemporaryDirectory(prefix=f"m1-mig-{uuid4().hex}-") as directory:
-        return run_project(Path(directory))
+    project = f"m1-mig-{secrets.token_hex(6)}"
+    if not project.startswith("m1-mig-") or not re.fullmatch(
+        r"[a-z0-9][a-z0-9-]*[a-z0-9]", project
+    ):
+        raise RuntimeError("Expected a throwaway migration project.")
+    with TemporaryDirectory(prefix="m1-mig-") as directory:
+        return run_project(Path(directory), project)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,34 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { Button, Input } from "./ui";
+
+export function SetupForm() {
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const data = new FormData(event.currentTarget);
+    setBusy(true);
+    try {
+      const response = await fetch("/auth/setup", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "X-CSRF-Protection": "1" },
+        body: JSON.stringify({ email: data.get("email"), password: data.get("password"), token: data.get("token") }),
+      });
+      if (response.status === 204) { window.location.assign("/login"); return; }
+      setNotice(response.status === 429 ? "Too many attempts. Wait a moment and try again." : response.status === 404 ? "Setup is no longer available." : "Setup failed. Check your details and try again.");
+    } catch {
+      setNotice("Can't reach the setup service. Try again shortly.");
+    }
+    setBusy(false);
+  }
+  return <form className="sign-in-form" onSubmit={submit}>
+    <label>Email address<Input name="email" type="email" autoComplete="username" maxLength={254} required /></label>
+    <label>Password<Input name="password" type="password" autoComplete="new-password" minLength={15} maxLength={128} required /></label>
+    <label>Setup token<Input name="token" type="password" autoComplete="off" maxLength={512} required /></label>
+    {notice && <p role="alert">{notice}</p>}
+    <Button type="submit" disabled={busy}>Create manager account</Button>
+  </form>;
+}

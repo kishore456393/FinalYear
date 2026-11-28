@@ -63,6 +63,15 @@ class User(Base):
     )
 
 
+class SetupState(Base):
+    __tablename__ = "setup_state"
+    __table_args__ = (CheckConstraint("id = 1", name="ck_setup_state_singleton"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    completed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    org_id: Mapped[UUID | None] = mapped_column(ForeignKey("orgs.id"))
+
+
 class AuthSession(Base):
     __tablename__ = "auth_sessions"
     __table_args__ = (

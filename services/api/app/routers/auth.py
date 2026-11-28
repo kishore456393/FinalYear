@@ -82,7 +82,10 @@ def session_response(
 async def login(data: LoginRequest, request: Request) -> Response:
     service: LoginService | None = request.app.state.login
     if service is None:
-        raise HTTPException(503, "Sign-in is unavailable.", headers=NO_STORE)
+        sessions = await get_session_service(request)
+        service = LoginService(sessions.settings, sessions)
+        service.rate = request.app.state.dynamic_login_rate
+        service.capacity = request.app.state.dynamic_login_capacity
     check_browser_origin(request, service.settings)
 
     try:

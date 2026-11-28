@@ -4,6 +4,8 @@ The organization is the root record. Each organization-owned table has an `org_i
 
 ## Demo mode
 
+- A singleton setup record stores whether first-run setup is permanently closed and the demo organization selected by successful setup. Creation of the record, organization, and first manager is transactional and serialized with the terminal bootstrap command. Existing databases with users are marked closed during migration.
+
 - Keep the organization scope and foreign keys below. Demo manager accounts use Argon2id in `password_hash` and the `manager` role. The bootstrap command trims and lowercases email before saving. Email remains globally unique. Credential lookups also filter by `org_id`. Only `is_active = true` allows sign-in.
 - PostgreSQL stores manager sessions by `(org_id, id)`. Each row references `(org_id, user_id)` in `users`. It holds the current refresh token ID's SHA-256 digest, the original expiry, and a nullable revocation timestamp. Refresh updates the digest in a transaction that locks the session row. Raw tokens live only in the cookies.
 - A camera row identifies the organization-scoped camera used for events. The active `source` lives in private Windows inference configuration. Demo camera rows need no RTSP URL value. Make the existing encrypted RTSP field optional for these rows while preserving existing encrypted values. Keep source paths, URLs, and credentials out of responses and logs.

@@ -7,7 +7,7 @@ type Context = { params: Promise<{ action: string }> };
 async function forward(request: NextRequest, { params }: Context): Promise<Response> {
   const { action } = await params;
   const headers = new Headers({ "Cache-Control": "no-store" });
-  if (!isAuthAction(action) || (action === "session") !== (request.method === "GET")) {
+  if (!isAuthAction(action) || (action !== "setup" && (action === "session") !== (request.method === "GET"))) {
     return new Response(null, { status: 404, headers });
   }
 
@@ -19,8 +19,8 @@ async function forward(request: NextRequest, { params }: Context): Promise<Respo
     if (value !== null) upstream.set(key, value);
   }
 
-  const body = action === "login" ? await request.text() : undefined;
-  const result = await callAuthApi(action, upstream, body);
+  const body = action === "login" || (action === "setup" && request.method === "POST") ? await request.text() : undefined;
+  const result = await callAuthApi(action, upstream, body, request.method as "GET" | "POST");
   if (!result) return new Response(null, { status: 502, headers });
 
   if (result.status === 204) {

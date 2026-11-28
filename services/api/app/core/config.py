@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     frontend_origin: str = "http://localhost:3000"
     auth_org_id: UUID | None = None
     jwt_secret: SecretStr | None = None
+    setup_token: SecretStr | None = None
     auth_access_ttl_min: int = Field(default=10, ge=1, le=10)
     auth_refresh_ttl_hours: int = Field(default=8, ge=1, le=8)
     auth_window_seconds: int = Field(default=60, ge=1)
