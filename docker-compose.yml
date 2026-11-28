@@ -2,7 +2,10 @@
 services:
   postgres:
     image: pgvector/pgvector:pg16
-    env_file: .env
+    environment:
+      - POSTGRES_USER
+      - POSTGRES_PASSWORD
+      - POSTGRES_DB
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck: {test: ["CMD-SHELL","pg_isready -U $${POSTGRES_USER}"], interval: 10s, retries: 5}
     networks: [backend]            # no published port
@@ -15,7 +18,9 @@ services:
     profiles: [full]
     image: minio/minio
     command: server /data --console-address ":9001"
-    env_file: .env
+    environment:
+      - MINIO_ROOT_USER
+      - MINIO_ROOT_PASSWORD
     volumes: [miniodata:/data]
     networks: [backend]
   mediamtx:
@@ -33,6 +38,7 @@ services:
       AUTH_ORG_ID: ${AUTH_ORG_ID:-}
       SETUP_TOKEN: ${SETUP_TOKEN:-}
       JWT_SECRET: ${JWT_SECRET:-}
+      EMBEDDING_ENCRYPTION_KEY: ${EMBEDDING_ENCRYPTION_KEY:-}
       AUTH_ACCESS_TTL_MIN: ${AUTH_ACCESS_TTL_MIN:-10}
       AUTH_REFRESH_TTL_HOURS: ${AUTH_REFRESH_TTL_HOURS:-8}
       AUTH_WINDOW_SECONDS: ${AUTH_WINDOW_SECONDS:-60}
@@ -46,7 +52,6 @@ services:
   inference:
     profiles: [full]
     build: ./services/inference
-    env_file: .env
     depends_on: [redis]
     networks: [backend]
     # GPU: add `deploy.resources.reservations.devices` (nvidia) when using a GPU

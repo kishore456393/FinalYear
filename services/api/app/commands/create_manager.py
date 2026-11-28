@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.database import create_database_engine, create_session_factory
+from app.core.password_policy import is_acceptable_password
 from app.core.security import hash_password
 from app.models import Organization, User
 from app.repositories.setup import setup_state
@@ -31,8 +32,8 @@ def read_password() -> str:
         confirmation = getpass("Confirm manager password: ")
     if password != confirmation:
         raise BootstrapError("Passwords do not match.")
-    if not 15 <= len(password) <= 128:
-        raise BootstrapError("Use a password between 15 and 128 characters.")
+    if not is_acceptable_password(password):
+        raise BootstrapError("Use 15 to 128 characters and avoid common passwords.")
     return password
 
 

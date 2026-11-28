@@ -78,3 +78,13 @@ The original plan did not record hours or prompt choices for these tasks.
 - **Day 20 · 5–6 hours.** Rehearse from a fresh start. Verify the fallback clip and the demo video, and fix or document any remaining limits.
 
 After the demo, use the [target production design](ARCHITECTURE.md#target-production-design) to plan durable event delivery, private object storage, approved live video, deployment, and operational checks.
+
+## Hardening list (deferred)
+
+- **Before any shared or network-accessible demo** — Request-body size limits at the web proxy and API (413).
+- **Before any shared or network-accessible demo** — Proxy trust and real client IP for rate limiting.
+- **Before production** — Shared rate-limit counters before multiple API workers.
+- **Before production** — Rehash-on-login using `check_needs_rehash`.
+- **Before production** — Warm the dummy hash at startup.
+- **Before production** — Pin container images (including MediaMTX) to reviewed versions or digests.
+- **Before production** — Larger compromised-password list.

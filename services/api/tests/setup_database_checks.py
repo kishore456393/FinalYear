@@ -15,6 +15,8 @@ from app.services.login import LoginService
 from app.services.sessions import SessionService
 from app.services.setup import SetupClosed, SetupService
 
+SETUP_TOKEN = "synthetic_9Rk2n7Zq4fG6xJ3sV8hY5mB"
+
 
 async def check_configured_org(settings: Settings, schema: str, existing: bool) -> None:
     engine = create_async_engine(
@@ -33,7 +35,7 @@ async def check_configured_org(settings: Settings, schema: str, existing: bool) 
                 database.add(Organization(id=org_id, name="Existing Org"))
         service = SetupService(configured, sessions)
         await service.create(
-            "synthetic-token",
+            SETUP_TOKEN,
             "configured@example.invalid",
             "A synthetic strong passphrase",
         )
@@ -61,7 +63,7 @@ async def check_configured_org(settings: Settings, schema: str, existing: bool) 
 
 async def main() -> None:
     settings = Settings(
-        setup_token=SecretStr("synthetic-token"),
+        setup_token=SecretStr(SETUP_TOKEN),
         jwt_secret=SecretStr("synthetic-key-" * 4),
     )
     engine = create_database_engine(settings)
@@ -88,7 +90,7 @@ async def main() -> None:
         try:
             try:
                 await service.create(
-                    "synthetic-token",
+                    SETUP_TOKEN,
                     "first@example.invalid",
                     "A synthetic strong passphrase",
                 )
@@ -108,7 +110,7 @@ async def main() -> None:
         async def attempt(email: str) -> bool:
             try:
                 await service.create(
-                    "synthetic-token", email, "A synthetic strong passphrase"
+                    SETUP_TOKEN, email, "A synthetic strong passphrase"
                 )
                 return True
             except SetupClosed:
