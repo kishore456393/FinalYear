@@ -1,16 +1,14 @@
 from redis.asyncio import Redis
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.core.config import Settings
+from app.core.database import create_database_engine
 
 
 class ReadinessRepository:
     def __init__(self, settings: Settings) -> None:
         self.timeout = settings.readiness_timeout_seconds
-        self.engine = create_async_engine(
-            settings.database_url.get_secret_value(), hide_parameters=True
-        )
+        self.engine = create_database_engine(settings)
         self.redis = Redis.from_url(settings.redis_url.get_secret_value())
 
     async def postgres_ok(self) -> bool:
