@@ -1,6 +1,16 @@
 # Data model (PostgreSQL 16)
 
 The organization is the root record. Each organization-owned table has an `org_id`. Foreign keys to another organization-owned row include `org_id` so the database rejects cross-organization links.
+
+## Demo mode
+
+- Keep the organization scope and foreign keys below. Demo manager accounts use `password_hash` and the `manager` role.
+- A camera row identifies the organization-scoped camera used for events. The active `source` lives in private Windows inference configuration. Demo camera rows need no RTSP URL value. Make the existing encrypted RTSP field optional for these rows while preserving existing encrypted values. Keep source paths, URLs, and credentials out of responses and logs.
+- Store only encrypted face templates with the employee and model version. The authenticated internal API sends encrypted records only. Inference decrypts and compares in memory. When identity is unreliable, store no employee link or identity confidence and show **Unidentified**.
+- Insert events idempotently by `(org_id, id)` through authenticated REST, with evidence initially pending. Keep `snapshot_key` and `clip_key` as opaque references to redacted files on private disk. Mark evidence ready only after the file is saved. Apply the same evidence lifecycle, review states, and media audit rules below.
+
+## Target production schema
+
 ```sql
 CREATE TABLE orgs (id uuid PRIMARY KEY, name text NOT NULL, created_at timestamptz DEFAULT now());
 CREATE TABLE users (id uuid PRIMARY KEY, org_id uuid NOT NULL REFERENCES orgs, email text UNIQUE NOT NULL,
@@ -41,7 +51,7 @@ CREATE TABLE audit_log (id bigserial PRIMARY KEY, org_id uuid NOT NULL REFERENCE
   media_url_expires_at timestamptz,
   FOREIGN KEY (org_id, user_id) REFERENCES users (org_id, id));
 ```
-## Storage notes
+### Target production storage notes
 
 - Store only encrypted templates in PostgreSQL. Inference loads encrypted records for its organization and decrypts and compares them in memory. There is no database vector index. See [Security](SECURITY.md) for keys and rotation.
 - Use the same event ID on every retry. Insert the event and its pending evidence state together. Acknowledge the Redis message only after commit. Process evidence independently with deterministic object keys. Set it to unavailable if the clip cannot be recovered.

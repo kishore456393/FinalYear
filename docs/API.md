@@ -1,5 +1,24 @@
 # API (v1)
 
+## Demo mode
+
+Use the session, pagination, and authorization rules below. Managers can list and add employees, record or withdraw consent, enroll faces, view alerts and reports, review events, export CSV, and open approved media within their organization. Browser responses contain enrollment status and identity results. Keep photos, readable embeddings, camera source values, and credentials out of responses and logs.
+
+| Contract | Demo behavior |
+|---|---|
+| Employees and enrollment | `GET/POST /employees`, `POST /employees/{id}/consent`, enrollment and enrollment status, and consent withdrawal are manager routes in demo mode. Accept bounded camera captures or uploads and check consent before processing and saving. |
+| Inference templates | An authenticated internal REST route returns encrypted templates plus version, expiry, and required metadata for active, consenting employees in the assigned organization. It checks camera assignment. Only inference can read the feed. Decryption and matching happen in inference memory. |
+| Event ingest and evidence | Inference uses authenticated internal REST to post events and attach redacted evidence. The API scopes the credential to the assigned organization and camera, checks that any employee link is still eligible, and saves one row per stable event ID. Objects on private disk use opaque keys. |
+| Events and alerts | The Live Alerts page polls `GET /events` every 2 seconds for committed events. Use an addition cursor that can catch late-arriving events and page through a backlog. Keep date, employee, activity, and status filters for reports. The report CSV uses the same filters and escapes formula-like values. |
+| Event review | A manager can confirm or reject through `PATCH /events/{id}`. Record the actor, time, and change. New extended-interaction events display **Needs review**. |
+| Live view | The existing live URL flow issues an audited, signed API URL. The API authorizes the manager and forwards private, redacted MJPEG bytes from inference to the dashboard `<img>`. End access by expiry and stop playback if renewal fails. Use synthetic frames pending redaction and approval. |
+| Evidence playback | The existing evidence URL flow checks the signature, expiry, current manager session, organization, and availability. Serve redacted files from private disk with private, no-store caching. |
+| Readiness | `GET /ready` checks PostgreSQL in demo mode. Redis readiness, MinIO storage, and SSE alerts belong to the target production design. |
+
+See the [demo architecture and decisions](ARCHITECTURE.md#demo-mode).
+
+## Target production contract
+
 Except for login, refresh, and the two health probes, browser routes require a valid access cookie. The API enforces roles and organization scope on the server.
 
 | Method | Path | Role | Purpose |
@@ -26,13 +45,13 @@ Except for login, refresh, and the two health probes, browser routes require a v
 Errors use RFC 7807-style JSON. Pagination: `limit`, `cursor`.
 The `/health` and `/ready` probes use the status responses shown above, including the readiness 503 response, as an exception to the general error format.
 
-## Session and media access
+### Session and media access
 
 - Login and refresh work without an access token. Refresh requires a valid refresh cookie. Both tokens travel only in HttpOnly cookies and never appear in response bodies. Use Secure cookies over HTTPS, SameSite, and CSRF checks on state-changing routes.
 - Record the audit entry before returning each signed media URL, including renewals. Media URLs expire within five minutes. On each request, the API checks the signed resource, expiry, current manager session, organization, and whether the media is still available. The live player uses short segments and stops if renewal fails.
 - Serve media through the API without redirecting the client to MinIO, MediaMTX, or the camera. Keep signed URLs out of logs. Media responses use private, no-store caching.
 
-## Face enrollment and inference
+### Face enrollment and inference
 
 Enrollment accepts a bounded upload, checks consent, and hands it to an API background worker. The worker uses the shared `ml/face` module and checks consent again before saving. The public API returns enrollment status and never returns photos or embeddings.
 

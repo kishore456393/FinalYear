@@ -43,11 +43,15 @@ Run `make lint test` before saying a task is done.
 - Do not run destructive commands (rm -rf, DROP, force-push) without explicit approval.
 
 ## Workflow
+- Work on one branch per milestone or phase, one commit per task, never commit directly to main.
 - One task at a time. For anything bigger than ~100 lines, write a short plan first.
 - Update docs/ and docs/TASKS.md when behavior changes.
 - Small commits, conventional messages (feat:, fix:, docs:, test:).
 - If you learn a repo convention the hard way, add it to the nearest AGENTS.md.
 - Use docs/DATA_MODEL.md for the MVP's encrypted template storage and review status. The interaction label is “Needs review” for new events.
+
+## Demo mode
+Follow the demo-mode ADRs in [docs/DECISIONS](docs/DECISIONS/) and the [demo architecture](docs/ARCHITECTURE.md#demo-mode) for the 20-day plan. The original stack remains the target production design. Keep the architecture, security, and privacy safeguards in force.
 
 ## Where to find things
 docs/PRD.md scope | docs/ARCHITECTURE.md design | docs/DATA_MODEL.md schema | docs/API.md endpoints
