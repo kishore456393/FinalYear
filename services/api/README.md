@@ -17,3 +17,19 @@ py -3.11 -m venv .venv
 
 The API reads its settings from the environment. Compose takes the database and
 Redis connection URLs from the root `.env` file.
+
+## Local stack smoke test
+
+From the project root, run `py -3.11 services/api/tests/smoke_local_stack.py`.
+The test needs Docker and your local `.env`, so it runs locally outside GitHub
+Actions. It checks that the API starts as a non-root user, that both health
+endpoints respond, and that PostgreSQL and Redis stay on the private network
+without published host ports.
+
+The test needs host port 8000 free. It creates a unique Compose project and
+removes its own containers, networks, and disposable volumes on exit. Docker's
+port mappings determine whether the isolation check passes. A separate
+listener on host port 5432 or 6379 makes that TCP check inconclusive.
+
+For a cleanup failure test, set `SMOKE_EXPECTED_API_PORT` to a different port
+for one invocation. This changes only the check's expectation.
