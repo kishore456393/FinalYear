@@ -8,7 +8,7 @@ The first demo uses a fake track fixture, one inactivity alert, an “Unidentifi
 
 ## Milestone 1 — Show an alert end to end
 
-- [ ] **1.1 Scaffold the API.** Accept when FastAPI starts with environment-based settings, structured logs, and a health response that contains no secrets. Test health and invalid configuration with pytest.
+- [x] **1.1 Scaffold the API.** Accept when FastAPI starts with environment-based settings, structured logs, and a health response that contains no secrets. Test health and invalid configuration with pytest.
 - [ ] **1.2 Start the minimum local stack.** Accept when Compose starts the API as non-root with PostgreSQL and Redis on a private network. Test startup and health, and confirm host ports cannot reach PostgreSQL or Redis.
 - [ ] **1.3 Add organizations and cameras.** Accept when a migration creates the baseline tables and records can reference only a valid organization. Treat the organization ID as the root tenant key. Test upgrade, downgrade, and upgrade on a disposable database, including a reference to a missing organization.
 - [ ] **1.4 Add the event table.** Accept when event IDs are stable, event lookups use organization and time, and the database rejects an event referencing another organization's camera. Test duplicate IDs, invalid activity types, cross-organization references, and migration rollback on a disposable database.

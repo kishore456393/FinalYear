@@ -7,12 +7,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.11"}
-      - run: pip install ruff pytest pip-audit
+      - run: pip install -r services/api/requirements-dev.txt pip-audit
       - run: ruff check services && ruff format --check services
       - run: |
-          for d in services/api services/inference; do
-            if [ -f "$d/requirements.txt" ]; then pip install -r "$d/requirements.txt" && (cd $d && pytest -q); pip-audit -r "$d/requirements.txt"; fi
-          done
+          (cd services/api && pytest -q)
+          pip-audit -r services/api/requirements.txt
+          if [ -f services/inference/requirements.txt ]; then
+            pip install -r services/inference/requirements.txt
+            (cd services/inference && pytest -q)
+            pip-audit -r services/inference/requirements.txt
+          fi
   frontend:
     runs-on: ubuntu-latest
     steps:
