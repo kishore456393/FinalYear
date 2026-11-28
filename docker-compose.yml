@@ -52,9 +52,10 @@ services:
   web:
     profiles: [full]
     build: ./services/web
-    env_file: .env
+    environment:
+      API_ORIGIN: http://api:8000
     depends_on: [api]
-    ports: ["3000:3000"]
+    ports: ["127.0.0.1:3000:3000"]
     networks: [public]
 volumes: {pgdata: {}, redisdata: {}, miniodata: {}}
 networks: {backend: {internal: true}, public: {}}

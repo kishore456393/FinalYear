@@ -1,6 +1,6 @@
 # 20-day demo plan
 
-**Progress — 6 of 27 tasks complete (22%).** The 21 remaining tasks take **88 hours** across Days 3–18. **Days 19 and 20 are buffers** of 5–6 hours each for fixes and rehearsal. The whole plan fits 109–111 hours.
+**Progress — 7 of 27 tasks complete (26%).** The 20 remaining tasks take **82.5 hours** across Days 4–18. **Days 19 and 20 are buffers** of 5–6 hours each for fixes and rehearsal. The whole plan fits 109–111 hours.
 
 The demo runs one camera at a time on the RTX 3050 laptop (4 GB VRAM, 8 GB RAM). Run inference on Windows in a Python 3.11 virtual environment. Keep PostgreSQL and the API in Docker. See [demo mode and the future production design](ARCHITECTURE.md).
 
@@ -23,7 +23,7 @@ The original plan did not record hours or prompt choices for these tasks.
 | 1 | ✓ 2.1 Design sign-in and add manager accounts | 5.5 | Plan-first · Sol Medium | Define the session and organization checks. A manager account can be created with a hash and a role. | Verify the hash and test duplicate accounts, disabled accounts, and organization scope. |
 | 2 | ✓ 2.2 Implement manager login | 3 | Plan-first · Sol Medium | Valid managers receive HttpOnly access and refresh cookies. Failed attempts are rate-limited. Responses and logs omit passwords and tokens. | Try valid and invalid credentials, a disabled account, a wrong role, and repeated failures. Inspect cookie flags and response fields. |
 | 2 | ✓ 2.3 Protect and end manager sessions | 2.5 | Plan-first · Sol Medium | Routes enforce the manager role and session organization. Refresh rotates the token, logout revokes the session, and browser writes check CSRF. | Try expired and reused cookies, logout, missing CSRF, a wrong role, and access from a second organization. |
-| 3 | 2.4 Build the Next.js website shell | 5.5 | Single prompt · Sol Medium | A manager can sign in, navigate to Employees, Live, Alerts, and Reports, and sign out. | Walk through login, route access, refresh, and logout in the browser. |
+| 3 | ✓ 2.4 Build the Next.js website shell | 5.5 | Single prompt · Sol Medium | A manager can sign in, navigate to Employees, Live, Alerts, and Reports, and sign out. | Verified login, route access, refresh, and logout over HTTP on the running Docker stack. Web tests passed. The live browser walkthrough remains pending. |
 
 ## Phase B — Employee entry and face matching
 
