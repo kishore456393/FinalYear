@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from secrets import token_hex
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -13,7 +14,7 @@ from app.services.setup import SetupClosed, SetupRejected, SetupService
 
 ORIGIN = "http://localhost:3000"
 HEADERS = {"Origin": ORIGIN, "X-CSRF-Protection": "1"}
-TOKEN = "synthetic_K9u3Hq5mL8sR2wT6bF4xD7vN"
+TOKEN = token_hex(24)
 PASSWORD = "synthetic strong password"
 
 

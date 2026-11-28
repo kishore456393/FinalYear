@@ -1,6 +1,7 @@
 """Run setup transaction checks against the disposable database."""
 
 import asyncio
+from secrets import token_hex
 from uuid import uuid4
 
 from pydantic import SecretStr
@@ -15,7 +16,7 @@ from app.services.login import LoginService
 from app.services.sessions import SessionService
 from app.services.setup import SetupClosed, SetupService
 
-SETUP_TOKEN = "synthetic_9Rk2n7Zq4fG6xJ3sV8hY5mB"
+SETUP_TOKEN = token_hex(24)
 
 
 async def check_configured_org(settings: Settings, schema: str, existing: bool) -> None:

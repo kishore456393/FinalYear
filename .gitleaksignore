@@ -1,0 +1,3 @@
+# Synthetic setup tokens in the security test commit. Current tests generate them at runtime.
+59204e63e340a0e8f598e1f65bbf46d865e18697:services/api/tests/test_setup.py:generic-api-key:16
+59204e63e340a0e8f598e1f65bbf46d865e18697:services/api/tests/setup_database_checks.py:generic-api-key:18
