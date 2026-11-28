@@ -22,6 +22,21 @@ With Docker running, use `docker compose build api` and then `make migrate`
 from the project root. To list the tables, run
 `docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\dt"'`.
 
+## Create the first demo manager
+
+After building the API image and applying the migrations, run this from the
+project root. Replace the example email with your manager's email address.
+
+```powershell
+docker compose run --rm --no-deps api python -m app.commands.create_manager --email manager@example.com --org-name "Demo Org"
+```
+
+The command asks for the password twice at hidden prompts. Type a password
+between 15 and 128 characters. On success, the command prints only the
+organization ID. It creates `Demo Org` if the database has no organizations,
+or uses the only organization already present. If several organizations exist,
+pass `--org-id` with the ID of the one you want to use.
+
 ## Local stack smoke test
 
 From the project root, run `py -3.11 services/api/tests/smoke_local_stack.py`.

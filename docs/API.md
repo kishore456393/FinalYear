@@ -2,6 +2,22 @@
 
 ## Demo mode
 
+### Manager sign-in design
+
+For the local single-organization demo, the API uses `AUTH_ORG_ID` from server configuration and looks up the manager within that organization. Send `POST /auth/login` with JSON fields `email` and `password`, the configured `FRONTEND_ORIGIN` in the `Origin` header, and `X-CSRF-Protection: 1`. A frontend on another port uses a credentialed request. Login normalizes the email the same way as the bootstrap command. Invalid credentials, an inactive account, a wrong role, and a wrong organization all receive the same generic `401`. Invalid request fields receive a generic `422`.
+
+Successful login returns `204 No Content` and issues a 10-minute access JWT and an eight-hour refresh JWT by default. Both cookies are host-only, HttpOnly, Secure by default, and SameSite=Lax. The `access_token` cookie uses path `/` and `refresh_token` uses `/auth`. Store the signing key in the environment with at least 32 bytes of randomly generated secret material. Login is unavailable until an organization is configured.
+
+The single demo process limits all login attempts per account, per client IP, and across the service. When a limit is reached, the API returns `429` with `Retry-After` in seconds. These counters reset on restart. Use HTTPS and `COOKIE_SECURE=true` in production. Test the same setting in the demo browser on `http://localhost` and use local HTTPS if the browser requires it.
+
+| Method | Path | Session behavior |
+|---|---|---|
+| GET | /auth/session | Return the current manager's `user_id`, `org_id`, and `role` after validating the access cookie and checking the active session and current account in PostgreSQL. |
+| POST | /auth/refresh | Use only the refresh cookie. Rotation replaces both cookies, keeps the original session expiry, and invalidates the prior refresh token. Reusing a rotated token revokes the entire session. |
+| POST | /auth/logout | Use a valid access cookie to revoke the session in PostgreSQL and clear both cookies. |
+
+Refresh, logout, and authenticated browser writes require the configured `Origin` and `X-CSRF-Protection: 1`. The session endpoints have a separate per-IP and service-wide rate limit. The frontend should send one refresh request at a time. Sign in again if the session is revoked or expired.
+
 Use the session, pagination, and authorization rules below. Managers can list and add employees, record or withdraw consent, enroll faces, view alerts and reports, review events, export CSV, and open approved media within their organization. Browser responses contain enrollment status and identity results. Keep photos, readable embeddings, camera source values, and credentials out of responses and logs.
 
 | Contract | Demo behavior |

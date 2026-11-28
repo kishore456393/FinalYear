@@ -1,16 +1,28 @@
 from urllib.parse import urlsplit
+from uuid import UUID
 
-from pydantic import Field, SecretStr, ValidationInfo, field_validator
+from pydantic import Field, SecretStr, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(hide_input_in_errors=True)
+    model_config = SettingsConfigDict(hide_input_in_errors=True, env_ignore_empty=True)
 
     app_env: str = "development"
+    cookie_secure: bool = True
     database_url: SecretStr
     redis_url: SecretStr
     readiness_timeout_seconds: float = Field(default=2, gt=0, allow_inf_nan=False)
+    frontend_origin: str = "http://localhost:3000"
+    auth_org_id: UUID | None = None
+    jwt_secret: SecretStr | None = None
+    auth_access_ttl_min: int = Field(default=10, ge=1, le=10)
+    auth_refresh_ttl_hours: int = Field(default=8, ge=1, le=8)
+    auth_window_seconds: int = Field(default=60, ge=1)
+    auth_attempts_per_account: int = Field(default=5, ge=1)
+    auth_attempts_per_ip: int = Field(default=30, ge=1)
+    auth_attempts_total: int = Field(default=300, ge=1)
+    auth_max_concurrent_checks: int = Field(default=2, ge=1)
 
     @field_validator("database_url", "redis_url")
     @classmethod
@@ -29,3 +41,28 @@ class Settings(BaseSettings):
         if not valid:
             raise ValueError("Invalid connection URL")
         return value
+
+    @model_validator(mode="after")
+    def validate_auth_settings(self) -> "Settings":
+        origin = urlsplit(self.frontend_origin)
+        if (
+            origin.scheme not in {"http", "https"}
+            or not origin.hostname
+            or origin.port == 0
+            or origin.username is not None
+            or self.frontend_origin != f"{origin.scheme}://{origin.netloc}"
+        ):
+            raise ValueError("FRONTEND_ORIGIN must be an HTTP or HTTPS origin")
+        if not self.cookie_secure and (
+            self.app_env not in {"development", "test"}
+            or origin.hostname not in {"localhost", "127.0.0.1", "::1"}
+        ):
+            raise ValueError("COOKIE_SECURE=false is limited to local development")
+        if self.auth_org_id is not None and (
+            self.jwt_secret is None
+            or len(self.jwt_secret.get_secret_value().encode()) < 32
+        ):
+            raise ValueError(
+                "JWT_SECRET must contain at least 32 bytes to enable login"
+            )
+        return self
