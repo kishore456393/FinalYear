@@ -12,28 +12,34 @@ services:
     volumes: [redisdata:/data]
     networks: [backend]            # no published port
   minio:
+    profiles: [full]
     image: minio/minio
     command: server /data --console-address ":9001"
     env_file: .env
     volumes: [miniodata:/data]
     networks: [backend]
   mediamtx:
+    profiles: [full]
     image: bluenviron/mediamtx:latest
-    ports: ["8554:8554","8888:8888"]
-    networks: [backend, public]
+    networks: [backend]
   api:
     build: ./services/api
-    env_file: .env
-    depends_on: [postgres, redis, minio]
-    ports: ["8000:8000"]
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      REDIS_URL: ${REDIS_URL:?Set REDIS_URL in .env}
+    depends_on: [postgres, redis]
+    ports: ["127.0.0.1:8000:8000"]
     networks: [backend, public]
   inference:
+    profiles: [full]
     build: ./services/inference
     env_file: .env
     depends_on: [redis]
     networks: [backend]
     # GPU: add `deploy.resources.reservations.devices` (nvidia) when using a GPU
   web:
+    profiles: [full]
     build: ./services/web
     env_file: .env
     depends_on: [api]

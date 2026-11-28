@@ -1,6 +1,6 @@
 # API (v1)
 
-Except for login, refresh, and health, browser routes require a valid access cookie. The API enforces roles and organization scope on the server.
+Except for login, refresh, and the two health probes, browser routes require a valid access cookie. The API enforces roles and organization scope on the server.
 
 | Method | Path | Role | Purpose |
 |---|---|---|---|
@@ -21,8 +21,10 @@ Except for login, refresh, and health, browser routes require a valid access coo
 | PATCH | /events/{id} | manager | Confirm / reject / reassign identity |
 | GET | /analytics/summary | manager | Counts, idle time per shift/zone |
 | GET | /stream/alerts | manager | SSE live alerts |
-| GET | /health | public | Liveness/readiness |
+| GET | /health | public | Liveness returns 200 with `{"status":"ok"}` while the API is running |
+| GET | /ready | public | Readiness returns 200 with `{"status":"ready"}` if PostgreSQL and Redis respond, or 503 with `{"status":"unavailable"}` otherwise |
 Errors use RFC 7807-style JSON. Pagination: `limit`, `cursor`.
+The `/health` and `/ready` probes use the status responses shown above, including the readiness 503 response, as an exception to the general error format.
 
 ## Session and media access
 
