@@ -1,6 +1,6 @@
 import { refreshSession } from "./auth-browser";
 
-export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function request(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   headers.set("X-CSRF-Protection", "1");
   if (typeof init.body === "string") headers.set("Content-Type", "application/json");
@@ -15,6 +15,11 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     const problem = await result.json().catch(() => ({}));
     throw new Error(typeof problem.detail === "string" ? problem.detail : "The request failed. Try again.");
   }
+  return result;
+}
+
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const result = await request(path, init);
   return result.status === 204 ? (undefined as T) : await result.json();
 }
 

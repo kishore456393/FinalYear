@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     jwt_secret: SecretStr | None = None
     setup_token: SecretStr | None = None
     inference_url: str = "http://host.docker.internal:8001"
+    media_ttl_seconds: int = Field(default=120, ge=15, le=300)
     inference_service_token: SecretStr | None = Field(default=None, min_length=32)
     api_service_token: SecretStr | None = Field(default=None, min_length=32)
     embedding_encryption_key: SecretStr | None = None

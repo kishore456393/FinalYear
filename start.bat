@@ -16,6 +16,8 @@ call docker info >nul 2>&1
 if errorlevel 1 goto :docker_required
 
 echo Starting PostgreSQL and Redis...
+call powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\gen-secrets.ps1"
+if errorlevel 1 goto :startup_failed
 set "step=starting PostgreSQL and Redis"
 call docker compose up -d --wait --wait-timeout 90 postgres redis
 if errorlevel 1 goto :startup_failed
@@ -37,6 +39,7 @@ if errorlevel 1 goto :startup_failed
 
 echo.
 echo Open http://localhost:3000 to sign in.
+if exist "services\inference\.venv\Scripts\python.exe" start "Workplace inference" cmd /c call "%~dp0scripts\start-inference.bat"
 popd
 exit /b 0
 

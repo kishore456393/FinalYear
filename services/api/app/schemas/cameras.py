@@ -1,0 +1,72 @@
+from pathlib import PureWindowsPath
+from typing import Literal
+from urllib.parse import urlsplit
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
+
+SourceType = Literal["webcam", "file", "http", "rtsp"]
+
+
+class CameraInput(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid", str_strip_whitespace=True, hide_input_in_errors=True
+    )
+    name: str = Field(min_length=1, max_length=100)
+    source_type: SourceType
+    source: SecretStr | None = Field(default=None, max_length=2048)
+
+    @model_validator(mode="after")
+    def valid(self) -> "CameraInput":
+        if self.source is None:
+            return self
+        value = self.source.get_secret_value()
+        if self.source_type == "webcam":
+            ok = value.isascii() and value.isdigit() and len(value) <= 2
+        elif self.source_type == "file":
+            path = PureWindowsPath(value)
+            ok = (
+                path.is_absolute()
+                and not value.startswith((chr(92) * 2, "//"))
+                and path.suffix.lower()
+                in {".avi", ".mp4", ".m4v", ".mov", ".mkv", ".webm"}
+            )
+        else:
+            url = urlsplit(value)
+            ok = (
+                bool(url.hostname)
+                and url.scheme
+                in (
+                    {"http", "https"}
+                    if self.source_type == "http"
+                    else {"rtsp", "rtsps"}
+                )
+                and not url.fragment
+            )
+        if not ok:
+            raise ValueError("Invalid source.")
+        return self
+
+    def label(self) -> str:
+        if self.source_type == "file":
+            return "Local video file"
+        if self.source_type == "webcam":
+            return "Local webcam"
+        url = urlsplit(self.source.get_secret_value())
+        return f"{url.scheme}://{url.hostname}"
+
+
+class CameraView(BaseModel):
+    id: UUID
+    name: str
+    source_type: SourceType
+    source_label: str
+    status: str
+    fps: float = 0
+    latency_ms: float = 0
+    gpu_memory_mb: float = 0
+
+
+class MediaGrant(BaseModel):
+    url: str
+    expires_at: int

@@ -1,0 +1,130 @@
+import asyncio
+import time
+from collections.abc import AsyncIterator
+from uuid import UUID, uuid4
+
+import httpx
+from cryptography.fernet import InvalidToken
+from fastapi import HTTPException
+from fastapi.responses import StreamingResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings
+from app.core.workspace import audit, cipher
+from app.models import Camera
+from app.repositories.cameras import cameras, get_camera
+from app.schemas.cameras import CameraInput, CameraView
+from app.services.auth import ManagerIdentity
+from app.services.inference_client import call_worker, worker_headers
+
+
+def view(row: Camera, metrics: dict | None = None) -> CameraView:
+    stats = metrics or {}
+    return CameraView(
+        id=row.id,
+        name=row.name,
+        source_label=row.source_label,
+        source_type=row.source_type,
+        status=stats.get("status", "offline"),
+        fps=stats.get("fps", 0),
+        latency_ms=stats.get("latency_ms", 0),
+        gpu_memory_mb=stats.get("gpu_memory_mb", 0),
+    )
+
+
+async def inventory(
+    db: AsyncSession, m: ManagerIdentity, c: Settings
+) -> list[CameraView]:
+    rows = await cameras(db, m.org_id)
+    if not rows:
+        return []
+    try:
+        stats = (await call_worker(c, "/metrics", method="GET")).json()["cameras"]
+    except HTTPException:
+        stats = {str(row.id): {"status": "unavailable"} for row in rows}
+    return [view(row, stats.get(str(row.id))) for row in rows]
+
+
+def private_source(row: Camera, c: Settings) -> dict[str, str]:
+    try:
+        return {
+            "source_type": row.source_type,
+            "source": cipher(c).decrypt(row.rtsp_url_encrypted.encode()).decode(),
+        }
+    except InvalidToken:
+        raise HTTPException(409, "Re-enter the private camera source.") from None
+
+
+async def save(
+    db: AsyncSession,
+    m: ManagerIdentity,
+    c: Settings,
+    data: CameraInput,
+    key: UUID | None = None,
+) -> CameraView:
+    row = (
+        await get_camera(db, m.org_id, key, True)
+        if key
+        else Camera(id=uuid4(), org_id=m.org_id, last_status="offline")
+    )
+    if data.source:
+        if key and row.last_status != "offline":
+            await control(db, m, c, key, "stop")
+        row.rtsp_url_encrypted = (
+            cipher(c).encrypt(data.source.get_secret_value().encode()).decode()
+        )
+        row.source_type = data.source_type
+        row.source_label = data.label()
+    elif not key or row.source_type != data.source_type:
+        raise HTTPException(422, "Enter the private source.")
+    row.name = data.name
+    db.add(row)
+    audit(db, m, "camera.save", row.id)
+    await db.flush()
+    return view(row, {"status": row.last_status})
+
+
+async def control(
+    db: AsyncSession, m: ManagerIdentity, c: Settings, key: UUID, action: str
+) -> CameraView:
+    row = await get_camera(db, m.org_id, key, True)
+    payload = (
+        {**private_source(row, c), "org_id": str(m.org_id)}
+        if action == "start"
+        else None
+    )
+    result = await call_worker(c, f"/cameras/{key}/{action}", payload=payload)
+    row.last_status = result.json()["status"]
+    audit(db, m, "camera." + action, key)
+    return view(row, {"status": row.last_status})
+
+
+async def live(c: Settings, key: UUID, expires: int) -> StreamingResponse:
+    headers = worker_headers(c)
+    client = httpx.AsyncClient(base_url=c.inference_url, timeout=10, trust_env=False)
+    try:
+        response = await client.send(
+            client.build_request("GET", f"/cameras/{key}/mjpeg", headers=headers),
+            stream=True,
+        )
+        response.raise_for_status()
+    except httpx.HTTPError:
+        await client.aclose()
+        raise HTTPException(503, "Live feed unavailable.") from None
+
+    async def frames() -> AsyncIterator[bytes]:
+        try:
+            async with asyncio.timeout(max(0, expires - time.time())):
+                async for chunk in response.aiter_bytes():
+                    yield chunk
+        except (TimeoutError, httpx.HTTPError):
+            pass
+        finally:
+            await response.aclose()
+            await client.aclose()
+
+    return StreamingResponse(
+        frames(),
+        media_type="multipart/x-mixed-replace; boundary=frame",
+        headers={"Cache-Control": "private, no-store"},
+    )

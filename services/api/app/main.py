@@ -17,6 +17,7 @@ from app.routers.auth import (
     wrong_role_response,
 )
 from app.routers.auth import router as auth_router
+from app.routers.cameras import router as camera_router
 from app.routers.employees import router as employee_router
 from app.routers.health import router as health_router
 from app.routers.setup import router as setup_router
@@ -82,4 +83,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router)
     app.include_router(setup_router)
     app.include_router(employee_router)
+    app.include_router(camera_router)
     return app

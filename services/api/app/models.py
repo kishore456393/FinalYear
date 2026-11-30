@@ -40,6 +40,9 @@ class Camera(Base):
     )
     name: Mapped[str] = mapped_column(Text)
     rtsp_url_encrypted: Mapped[str] = mapped_column(Text)
+    source_type: Mapped[str] = mapped_column(server_default="rtsp")
+    source_label: Mapped[str] = mapped_column(server_default="RTSP camera")
+    last_status: Mapped[str] = mapped_column(server_default="offline")
     location: Mapped[str | None] = mapped_column(Text)
     is_active: Mapped[bool | None] = mapped_column(Boolean, server_default=true())
 
