@@ -8,6 +8,12 @@ import { SignOut } from "../../components/sign-out";
 import { callAuthApi, forwardCookie } from "../../lib/auth-server";
 import { sections } from "../../lib/sections";
 
+import { Activity, Bell, Camera, ChartNoAxesCombined, LayoutDashboard, Settings2, Users } from "lucide-react";
+import { Employees } from "../../components/employees";
+import { Empty, ThemeSwitch, WorkspaceProvider } from "../../components/workspace-ui";
+
+const icons = {overview: LayoutDashboard, employees: Users, cameras: Camera, live: Activity, alerts: Bell, reports: ChartNoAxesCombined, settings: Settings2};
+
 type Props = {
   params: Promise<{ section: string }>;
   searchParams: Promise<{ recovered?: string }>;
@@ -43,12 +49,12 @@ export default async function WorkspacePage({ params, searchParams }: Props) {
   }
 
   return (
-    <div className="workspace">
+    <WorkspaceProvider><div className="workspace">
       <a className="skip-link" href="#main-content">Skip to content</a>
       <aside className="workspace-sidebar">
         <Brand />
-        <nav aria-label="Workspace navigation">
-          {sections.map((item) => (
+        <p className="nav-label">Workspace</p><nav aria-label="Workspace navigation">
+          {sections.map((item) => { const Icon=icons[item.slug]; return (
             <Link
               key={item.slug}
               href={`/${item.slug}`}
@@ -56,37 +62,22 @@ export default async function WorkspacePage({ params, searchParams }: Props) {
               aria-current={item.slug === current.slug ? "page" : undefined}
               className="nav-link"
             >
-              <span className="nav-icon" aria-hidden="true">{item.glyph}</span>
+              <span className="nav-icon" aria-hidden="true"><Icon size={18}/></span>
               <span>{item.title}</span>
             </Link>
-          ))}
+          );})}
         </nav>
       </aside>
       <div className="workspace-body">
         <header className="workspace-header">
-          <span className="manager-status"><span aria-hidden="true" />Manager</span>
+          <span className="breadcrumb">Workspace <span>/</span> {current.title}</span><ThemeSwitch/><span className="manager-status"><span aria-hidden="true" />Manager</span>
           <SignOut />
         </header>
         <main className="workspace-content" id="main-content" tabIndex={-1}>
-          <h1>{current.title}</h1>
-          {current.slug === "overview" ? (
-            <div className="workspace-grid">
-              {sections.filter((item) => item.slug !== "overview").map((item) => (
-                <Link className="workspace-card" key={item.slug} href={`/${item.slug}`} prefetch={false}>
-                  <span className="section-icon" aria-hidden="true">{item.glyph}</span>
-                  <h2>{item.title}</h2>
-                  <p>{item.summary}</p>
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <section className="workspace-card empty-card" aria-label={current.title}>
-              <span className="section-icon" aria-hidden="true">{current.glyph}</span>
-              <p>{current.empty}</p>
-            </section>
-          )}
+          <header className="page-heading"><h1>{current.title}</h1><p>{current.summary}</p></header>
+          {current.slug === "employees" ? <Employees/> : <Empty>{current.empty}</Empty>}
         </main>
       </div>
-    </div>
+    </div></WorkspaceProvider>
   );
 }

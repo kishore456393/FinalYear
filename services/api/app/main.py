@@ -17,6 +17,7 @@ from app.routers.auth import (
     wrong_role_response,
 )
 from app.routers.auth import router as auth_router
+from app.routers.employees import router as employee_router
 from app.routers.health import router as health_router
 from app.routers.setup import router as setup_router
 from app.services.login import AuthRateLimit, LoginLimited, LoginService
@@ -69,7 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         CORSMiddleware,
         allow_origins=[config.frontend_origin],
         allow_credentials=True,
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "PATCH"],
         allow_headers=["Content-Type", "X-CSRF-Protection"],
     )
     app.add_exception_handler(RequestValidationError, invalid_request)
@@ -80,4 +81,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health_router)
     app.include_router(auth_router)
     app.include_router(setup_router)
+    app.include_router(employee_router)
     return app

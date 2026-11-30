@@ -1,0 +1,52 @@
+from unittest.mock import AsyncMock
+from uuid import UUID
+
+import httpx
+from fastapi.testclient import TestClient
+from pytest import MonkeyPatch
+
+from app.core.workspace import manager_guard
+from app.services.auth import ManagerIdentity
+
+Workspace = tuple[TestClient, ManagerIdentity, ManagerIdentity]
+DATA = {
+    "code": "e01",
+    "name": "Sample Volunteer",
+    "department": "Research",
+    "consent": True,
+}
+
+
+def test_directory_enrollment_withdrawal_and_isolation(
+    workspace: Workspace, monkeypatch: MonkeyPatch
+) -> None:
+    client, first, other = workspace
+    response = client.post("/employees", json=DATA)
+    assert response.status_code == 201
+    key = response.json()["id"]
+    assert UUID(key)
+    assert client.post("/employees", json=DATA).status_code == 409
+    assert client.post("/employees", json={**DATA, "consent": False}).status_code == 422
+    image_headers = {"content-type": "image/jpeg"}
+    result = httpx.Response(
+        200, json={"embedding": [0.125] * 512, "quality": 0.9, "face_count": 1}
+    )
+    monkeypatch.setattr(
+        "app.services.employees.call_worker", AsyncMock(return_value=result)
+    )
+    path = f"/employees/{key}/enroll/front"
+    response = client.post(path, content=b"synthetic test input", headers=image_headers)
+    assert response.json() == {"pose": "front", "quality": 0.9}
+    assert client.get("/employees").json()[0]["poses"] == ["front"]
+    update = {**DATA, "is_active": True, "consent": False}
+    client.app.dependency_overrides[manager_guard] = lambda: other
+    assert client.get("/employees").json() == []
+    assert client.patch(f"/employees/{key}", json=update).status_code == 404
+    assert client.post(path, content=b"x", headers=image_headers).status_code == 404
+    client.app.dependency_overrides[manager_guard] = lambda: first
+    assert client.patch(f"/employees/{key}", json=update).json()["poses"] == []
+    assert client.post(path, content=b"x", headers=image_headers).status_code == 409
+    assert client.post("/employees/identify", content=b"x").status_code == 415
+    del client.app.dependency_overrides[manager_guard]
+    assert client.get("/employees").status_code == 401
+    assert client.post("/employees", json=DATA).status_code == 403
