@@ -2,6 +2,7 @@
 
 import base64
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -30,10 +31,13 @@ def wait_for(client: httpx.Client, path: str) -> None:
 def main() -> None:
     api_dir = ROOT / "services/api"
     inf_dir = ROOT / "services/inference"
+    database = os.environ.get("DEMO_TEST_DATABASE", "fixture")
+    if not re.fullmatch(r"fixture(?:_[a-z0-9]+)?", database):
+        raise ValueError("Use an empty fixture database.")
     with tempfile.TemporaryDirectory() as temp:
         env = {
             **os.environ,
-            "DATABASE_URL": "postgresql+asyncpg://fixture:disposable-local-fixture@127.0.0.1:54983/fixture",
+            "DATABASE_URL": f"postgresql+asyncpg://fixture:disposable-local-fixture@127.0.0.1:54983/{database}",
             "REDIS_URL": "redis://127.0.0.1/0",
             "COOKIE_SECURE": "false",
             "APP_ENV": "test",
@@ -145,6 +149,33 @@ def main() -> None:
                 media.raise_for_status()
                 assert media.content.startswith(bytes.fromhex("ffd8ff"))
                 assert row["camera_id"] == key and row["synthetic"] is False
+                live = browser.post(f"/cameras/{key}/live-url")
+                live.raise_for_status()
+                times = []
+                reserved = []
+                tail = b""
+                marker = b"--frame\r\n"
+                with browser.stream(
+                    "GET", live.json()["url"].removeprefix("/api")
+                ) as stream:
+                    stream.raise_for_status()
+                    for chunk in stream.iter_bytes():
+                        packet = tail + chunk
+                        times.extend([time.perf_counter()] * packet.count(marker))
+                        tail = packet[-(len(marker) - 1) :]
+                        if len(times) % 10 == 1:
+                            reserved.append(
+                                worker.get("/metrics").json()["cameras"][key][
+                                    "gpu_memory_mb"
+                                ]
+                            )
+                        if len(times) >= 61:
+                            break
+                assert len(times) >= 61
+                print(
+                    f"Signed live stream: 60 frame intervals, {60 / (times[60] - times[0]):.2f} FPS, {max(reserved):.1f} MiB peak sampled PyTorch reservation.",
+                    flush=True,
+                )
                 metrics = worker.get("/metrics").json()["cameras"][key]
                 print(
                     "Recorded clip to authenticated PostgreSQL event and private JPEG passed.",

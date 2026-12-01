@@ -8,13 +8,32 @@ import { SignOut } from "../../components/sign-out";
 import { callAuthApi, forwardCookie } from "../../lib/auth-server";
 import { sections } from "../../lib/sections";
 
-import { Activity, Bell, Camera, ChartNoAxesCombined, LayoutDashboard, Settings2, Users } from "lucide-react";
+import {
+  Activity,
+  Bell,
+  Camera,
+  ChartNoAxesCombined,
+  LayoutDashboard,
+  Settings2,
+  Users,
+} from "lucide-react";
 import { Employees } from "../../components/employees";
 import { Cameras, Live } from "../../components/cameras";
 import { Alerts } from "../../components/alerts";
-import { Empty, ThemeSwitch, WorkspaceProvider } from "../../components/workspace-ui";
+import { ThemeSwitch, WorkspaceProvider } from "../../components/workspace-ui";
 
-const icons = {overview: LayoutDashboard, employees: Users, cameras: Camera, live: Activity, alerts: Bell, reports: ChartNoAxesCombined, settings: Settings2};
+import { Overview, Reports } from "../../components/reports";
+import { SettingsPage } from "../../components/settings";
+
+const icons = {
+  overview: LayoutDashboard,
+  employees: Users,
+  cameras: Camera,
+  live: Activity,
+  alerts: Bell,
+  reports: ChartNoAxesCombined,
+  settings: Settings2,
+};
 
 type Props = {
   params: Promise<{ section: string }>;
@@ -23,19 +42,29 @@ type Props = {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { section } = await params;
-  return { title: sections.find((item) => item.slug === section)?.title ?? "Workspace" };
+  return {
+    title: sections.find((item) => item.slug === section)?.title ?? "Workspace",
+  };
 }
 
 export default async function WorkspacePage({ params, searchParams }: Props) {
   const [{ section }, query, browserCookies] = await Promise.all([
-    params, searchParams, cookies(),
+    params,
+    searchParams,
+    cookies(),
   ]);
   const current = sections.find((item) => item.slug === section);
   if (!current) notFound();
 
   const headers = new Headers();
-  forwardCookie(headers, "access_token", browserCookies.get("access_token")?.value);
-  const session = headers.has("Cookie") ? await callAuthApi("session", headers) : null;
+  forwardCookie(
+    headers,
+    "access_token",
+    browserCookies.get("access_token")?.value,
+  );
+  const session = headers.has("Cookie")
+    ? await callAuthApi("session", headers)
+    : null;
   if (session === null || session?.status === 401 || session?.status === 403) {
     const state = query.recovered === "1" ? "expired=1" : "resume=1";
     redirect(`/login?next=${encodeURIComponent(`/${current.slug}`)}&${state}`);
@@ -45,41 +74,77 @@ export default async function WorkspacePage({ params, searchParams }: Props) {
       <main className="service-unavailable">
         <h1>Workspace unavailable</h1>
         <p>The sign-in service could not check your session.</p>
-        <a className="text-link" href={`/${current.slug}`}>Try again</a>
+        <a className="text-link" href={`/${current.slug}`}>
+          Try again
+        </a>
       </main>
     );
   }
 
   return (
-    <WorkspaceProvider><div className="workspace">
-      <a className="skip-link" href="#main-content">Skip to content</a>
-      <aside className="workspace-sidebar">
-        <Brand />
-        <p className="nav-label">Workspace</p><nav aria-label="Workspace navigation">
-          {sections.map((item) => { const Icon=icons[item.slug]; return (
-            <Link
-              key={item.slug}
-              href={`/${item.slug}`}
-              prefetch={false}
-              aria-current={item.slug === current.slug ? "page" : undefined}
-              className="nav-link"
-            >
-              <span className="nav-icon" aria-hidden="true"><Icon size={18}/></span>
-              <span>{item.title}</span>
-            </Link>
-          );})}
-        </nav>
-      </aside>
-      <div className="workspace-body">
-        <header className="workspace-header">
-          <span className="breadcrumb">Workspace <span>/</span> {current.title}</span><ThemeSwitch/><span className="manager-status"><span aria-hidden="true" />Manager</span>
-          <SignOut />
-        </header>
-        <main className="workspace-content" id="main-content" tabIndex={-1}>
-          <header className="page-heading"><h1>{current.title}</h1><p>{current.summary}</p></header>
-          {current.slug === "employees" ? <Employees/> : current.slug === "cameras" ? <Cameras/> : current.slug === "live" ? <div className="live-grid"><Live/><section className="panel"><h2>New alerts</h2><Alerts compact/></section></div> : current.slug==="alerts" ? <Alerts/> : <Empty>{current.empty}</Empty>}
-        </main>
+    <WorkspaceProvider>
+      <div className="workspace">
+        <a className="skip-link" href="#main-content">
+          Skip to content
+        </a>
+        <aside className="workspace-sidebar">
+          <Brand />
+          <p className="nav-label">Workspace</p>
+          <nav aria-label="Workspace navigation">
+            {sections.map((item) => {
+              const Icon = icons[item.slug];
+              return (
+                <Link
+                  key={item.slug}
+                  href={`/${item.slug}`}
+                  prefetch={false}
+                  aria-current={item.slug === current.slug ? "page" : undefined}
+                  className="nav-link"
+                >
+                  <span className="nav-icon" aria-hidden="true">
+                    <Icon size={18} />
+                  </span>
+                  <span>{item.title}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        </aside>
+        <div className="workspace-body">
+          <header className="workspace-header">
+            <span className="breadcrumb">
+              Workspace <span>/</span> {current.title}
+            </span>
+            <ThemeSwitch />
+            <span className="manager-status">
+              <span aria-hidden="true" />
+              Manager
+            </span>
+            <SignOut />
+          </header>
+          <main className="workspace-content" id="main-content" tabIndex={-1}>
+            <header className="page-heading">
+              <h1>{current.title}</h1>
+              <p>{current.summary}</p>
+            </header>
+            {current.slug === "overview" && <Overview />}
+            {current.slug === "employees" && <Employees />}
+            {current.slug === "cameras" && <Cameras />}
+            {current.slug === "live" && (
+              <div className="live-grid">
+                <Live />
+                <section className="panel">
+                  <h2>New alerts</h2>
+                  <Alerts compact />
+                </section>
+              </div>
+            )}
+            {current.slug === "alerts" && <Alerts />}
+            {current.slug === "reports" && <Reports />}
+            {current.slug === "settings" && <SettingsPage />}
+          </main>
+        </div>
       </div>
-    </div></WorkspaceProvider>
+    </WorkspaceProvider>
   );
 }
