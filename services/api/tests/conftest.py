@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import Iterator
+from pathlib import Path
 from secrets import token_urlsafe
 from uuid import uuid4
 
@@ -17,9 +18,12 @@ from app.services.auth import ManagerIdentity
 
 
 @pytest.fixture
-def workspace() -> Iterator[tuple[TestClient, ManagerIdentity, ManagerIdentity]]:
+def workspace(
+    tmp_path: Path,
+) -> Iterator[tuple[TestClient, ManagerIdentity, ManagerIdentity]]:
     first, second = [ManagerIdentity(uuid4(), uuid4()) for _ in range(2)]
     config = Settings(
+        evidence_dir=tmp_path,
         database_url="postgresql+asyncpg://test@localhost/test",
         redis_url="redis://localhost/0",
         auth_org_id=first.org_id,

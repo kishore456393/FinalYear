@@ -20,6 +20,8 @@ async def get_camera(
 async def cameras(db: AsyncSession, org: UUID) -> list[Camera]:
     return list(
         await db.scalars(
-            select(Camera).where(Camera.org_id == org).order_by(Camera.name, Camera.id)
+            select(Camera)
+            .where(Camera.org_id == org, Camera.is_active.is_(True))
+            .order_by(Camera.name, Camera.id)
         )
     )

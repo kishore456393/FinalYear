@@ -11,6 +11,7 @@ import { sections } from "../../lib/sections";
 import { Activity, Bell, Camera, ChartNoAxesCombined, LayoutDashboard, Settings2, Users } from "lucide-react";
 import { Employees } from "../../components/employees";
 import { Cameras, Live } from "../../components/cameras";
+import { Alerts } from "../../components/alerts";
 import { Empty, ThemeSwitch, WorkspaceProvider } from "../../components/workspace-ui";
 
 const icons = {overview: LayoutDashboard, employees: Users, cameras: Camera, live: Activity, alerts: Bell, reports: ChartNoAxesCombined, settings: Settings2};
@@ -76,7 +77,7 @@ export default async function WorkspacePage({ params, searchParams }: Props) {
         </header>
         <main className="workspace-content" id="main-content" tabIndex={-1}>
           <header className="page-heading"><h1>{current.title}</h1><p>{current.summary}</p></header>
-          {current.slug === "employees" ? <Employees/> : current.slug === "cameras" ? <Cameras/> : current.slug === "live" ? <Live/> : <Empty>{current.empty}</Empty>}
+          {current.slug === "employees" ? <Employees/> : current.slug === "cameras" ? <Cameras/> : current.slug === "live" ? <div className="live-grid"><Live/><section className="panel"><h2>New alerts</h2><Alerts compact/></section></div> : current.slug==="alerts" ? <Alerts/> : <Empty>{current.empty}</Empty>}
         </main>
       </div>
     </div></WorkspaceProvider>

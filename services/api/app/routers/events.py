@@ -1,0 +1,115 @@
+from hmac import compare_digest
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi.responses import FileResponse
+from pydantic import ValidationError
+from starlette.datastructures import UploadFile
+
+from app.core.workspace import Config, Database, Manager, audit
+from app.models import RuleSettings
+from app.repositories.events import event, listing, thresholds
+from app.repositories.setup import saved_org_id
+from app.schemas.cameras import MediaGrant
+from app.schemas.events import EventInput, EventView, Review, Thresholds
+from app.services.events import ingest, review, seed, template_feed
+from app.services.media import issue, verify
+
+router = APIRouter()
+
+
+@router.get("/settings")
+async def settings(db: Database, m: Manager) -> Thresholds:
+    return await thresholds(db, m.org_id)
+
+
+@router.patch("/settings")
+async def configure(data: Thresholds, db: Database, m: Manager) -> Thresholds:
+    await db.merge(RuleSettings(org_id=m.org_id, thresholds=data.model_dump()))
+    audit(db, m, "settings.update")
+    return data
+
+
+async def service_org(
+    c: Config, db: Database, x_service_token: str = Header(default="")
+) -> UUID:
+    if not c.api_service_token or not compare_digest(
+        x_service_token.encode(), c.api_service_token.get_secret_value().encode()
+    ):
+        raise HTTPException(401, "Invalid service credential.")
+    org = c.auth_org_id or await saved_org_id(db)
+    if org is None:
+        raise HTTPException(503, "Organization unavailable.")
+    return org
+
+
+WorkerOrg = Annotated[UUID, Depends(service_org)]
+
+
+@router.get("/internal/embeddings")
+async def embeddings(db: Database, c: Config, org: WorkerOrg) -> dict:
+    return await template_feed(db, org, c)
+
+
+@router.post("/internal/events")
+async def receive(
+    request: Request, db: Database, c: Config, org: WorkerOrg
+) -> dict[str, UUID]:
+    async with request.form(
+        max_fields=1, max_files=1, max_part_size=c.max_image_bytes
+    ) as form:
+        try:
+            data = EventInput.model_validate_json(form.get("event"))
+        except (ValidationError, TypeError):
+            raise HTTPException(422, "Invalid event metadata.") from None
+        snapshot = form.get("snapshot")
+        if not isinstance(snapshot, UploadFile):
+            raise HTTPException(422, "JPEG snapshot required.")
+        image = await snapshot.read(c.max_image_bytes + 1)
+        if len(image) > c.max_image_bytes:
+            raise HTTPException(413, "Snapshot too large.")
+        if not image.startswith(b"\xff\xd8\xff") or not image.endswith(b"\xff\xd9"):
+            raise HTTPException(422, "Invalid JPEG snapshot.")
+    return {"event_id": await ingest(db, org, c, data, image)}
+
+
+@router.get("/events")
+async def events(db: Database, m: Manager) -> list[EventView]:
+    audit(db, m, "event.list")
+    return await listing(db, m.org_id)
+
+
+@router.patch("/events/{key}")
+async def update(key: UUID, data: Review, db: Database, m: Manager) -> EventView:
+    return await review(db, m, key, data)
+
+
+@router.post("/events/{key}/evidence-url")
+async def evidence(key: UUID, db: Database, m: Manager, c: Config) -> MediaGrant:
+    await event(db, m.org_id, key)
+    return issue(db, m, c, "snapshot", key)
+
+
+@router.get("/media/snapshot/{key}")
+async def snapshot(
+    key: UUID, ticket: str, db: Database, m: Manager, c: Config
+) -> FileResponse:
+    verify(m, c, "snapshot", key, ticket)
+    row = await event(db, m.org_id, key)
+    path = c.evidence_dir / row.snapshot_key
+    if not path.is_file():
+        raise HTTPException(404, "Snapshot unavailable.")
+    return FileResponse(
+        path,
+        media_type="image/png" if row.synthetic else "image/jpeg",
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.post("/settings/demo-data")
+async def demo(db: Database, m: Manager, c: Config) -> dict[str, int]:
+    return {"added": await seed(db, m, c)}

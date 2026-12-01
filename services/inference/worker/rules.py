@@ -1,0 +1,173 @@
+"""Temporal rule evidence, scoped to one stream session."""
+
+from collections import deque
+from dataclasses import dataclass
+from itertools import combinations
+from math import dist, hypot
+from statistics import median
+
+from .vision import Track
+
+
+def motion_ratio(first: Track, second: Track) -> float:
+    height = max(1, first.box[3] - first.box[1])
+    pairs = [
+        dist(a, b) / height
+        for a, b in zip(first.points[5:], second.points[5:])
+        if a and b
+    ]
+    return median(pairs) if len(pairs) >= 3 else float("inf")
+
+
+def resting(track: Track) -> bool:
+    nose = track.points[0]
+    shoulders = [p for p in track.points[5:7] if p]
+    hips = [p for p in track.points[11:13] if p]
+    if not shoulders:
+        return False
+    sx, sy = (sum(v) / len(v) for v in zip(*shoulders))
+    if nose and nose[1] > sy:
+        return True
+    if not hips:
+        return False
+    hx, hy = (sum(v) / len(v) for v in zip(*hips))
+    return abs(hx - sx) > abs(hy - sy) and hypot(hx - sx, hy - sy) > 0
+
+
+def phone_near(track: Track, phones: list[list[float]], radius: float) -> bool:
+    margin = radius * max(1, track.box[3] - track.box[1])
+    return any(
+        x - margin <= p[0] <= right + margin and y - margin <= p[1] <= bottom + margin
+        for x, y, right, bottom in phones
+        for p in [track.points[i] for i in (0, 9, 10)]
+        if p
+    )
+
+
+def close(a: Track, b: Track, threshold: float) -> bool:
+    def center(t: Track) -> tuple[float, float]:
+        x, y, r, b = t.box
+        return (x + r) / 2, (y + b) / 2
+
+    scale = max(1, (a.box[3] - a.box[1] + b.box[3] - b.box[1]) / 2)
+    return dist(center(a), center(b)) / scale <= threshold
+
+
+@dataclass
+class Window:
+    since: float | None = None
+    fired: bool = False
+    next_allowed: float = 0
+    checks: int = 0
+
+
+def advance(
+    state: Window, now: float, positive: bool, seconds: float, cooldown: float
+) -> tuple[Window, float | None]:
+    if not positive:
+        return Window(next_allowed=state.next_allowed), None
+    since = now if state.since is None else state.since
+    checks = state.checks + 1
+    trigger = (
+        not state.fired
+        and checks >= 2
+        and now - since >= seconds
+        and now >= state.next_allowed
+    )
+    return Window(
+        since,
+        state.fired or trigger,
+        now + cooldown if trigger else state.next_allowed,
+        checks,
+    ), since if trigger else None
+
+
+@dataclass
+class Trigger:
+    activity: str
+    track: Track
+    duration: float
+
+
+class Rules:
+    def __init__(self) -> None:
+        self.anchors: dict[int, Track] = {}
+        self.votes: dict[int, deque[bool]] = {}
+        self.windows: dict[tuple[str, tuple[int, ...]], Window] = {}
+        self.last: float | None = None
+
+    def step(
+        self,
+        now: float,
+        tracks: list[Track],
+        phones: list[list[float]] | None,
+        config: dict,
+        max_gap: float,
+    ) -> list[Trigger]:
+        if self.last is not None and (now < self.last or now - self.last > max_gap):
+            self.anchors.clear()
+            self.votes.clear()
+            self.windows.clear()
+        self.last = now
+        present = {t.key for t in tracks}
+        self.anchors = {k: t for k, t in self.anchors.items() if k in present}
+        self.votes = {k: v for k, v in self.votes.items() if k in present}
+        self.windows = {
+            k: w for k, w in self.windows.items() if present.issuperset(k[1])
+        }
+        hits = []
+        still = {}
+
+        def update(
+            activity: str,
+            ids: tuple[int, ...],
+            track: Track,
+            condition: bool,
+            window: str,
+        ) -> None:
+            key = (activity, ids)
+            self.windows[key], start = advance(
+                self.windows.get(key, Window()),
+                now,
+                condition,
+                config[window],
+                config["cooldown_seconds"],
+            )
+            if start is not None:
+                hits.append(Trigger(activity, track, now - start))
+
+        for track in tracks:
+            key = track.key
+            anchor = self.anchors.setdefault(key, track)
+            still[key] = motion_ratio(anchor, track) <= config["motion_ratio"]
+            if not still[key]:
+                self.anchors[key] = track
+            update("inactivity", (key,), track, still[key], "inactivity_seconds")
+            update(
+                "resting",
+                (key,),
+                track,
+                still[key] and resting(track),
+                "resting_seconds",
+            )
+            if phones is not None:
+                votes = self.votes.setdefault(key, deque(maxlen=config["phone_m"]))
+                votes.append(phone_near(track, phones, config["phone_region_ratio"]))
+                update(
+                    "phone_use",
+                    (key,),
+                    track,
+                    len(votes) == config["phone_m"] and sum(votes) >= config["phone_k"],
+                    "phone_seconds",
+                )
+        for a, b in combinations(sorted(tracks, key=lambda t: t.key), 2):
+            update(
+                "extended_interaction",
+                (a.key, b.key),
+                a,
+                still[a.key]
+                and still[b.key]
+                and close(a, b, config["interaction_distance"]),
+                "interaction_seconds",
+            )
+        return hits

@@ -1,0 +1,78 @@
+from worker.identity import Identity, TrackIdentities, match
+from worker.rules import Rules, close, phone_near, resting
+from worker.vision import Track
+
+CONFIG = {
+    "motion_ratio": 0.04,
+    "phone_region_ratio": 0.1,
+    "phone_k": 2,
+    "phone_m": 3,
+    "inactivity_seconds": 2,
+    "resting_seconds": 2,
+    "interaction_seconds": 2,
+    "phone_seconds": 2,
+    "interaction_distance": 1.1,
+    "cooldown_seconds": 3,
+}
+
+
+def person(key: int, x: int, head_down: bool = True) -> Track:
+    points = [(x + 10.0, 30.0)] * 17
+    points[0] = (x + 10.0, 42.0 if head_down else 5.0)
+    points[11] = points[12] = (x + 10.0, 60.0)
+    return Track(key, (x, 0, x + 30, 80), points, 0.9)
+
+
+def test_persistent_behavior_fires_once_and_missing_frames_reset() -> None:
+    a, b = person(1, 10), person(2, 65)
+    rules = Rules()
+    hits = [
+        h.activity
+        for t in range(10)
+        for h in rules.step(t, [a, b], [[18, 28, 22, 35]], CONFIG, 1.5)
+    ]
+    assert sorted(hits) == sorted(
+        ["inactivity"] * 2 + ["resting"] * 2 + ["extended_interaction", "phone_use"]
+    )
+    assert not rules.step(20, [a, b], [], CONFIG, 1.5)
+    assert not rules.step(21, [], [], CONFIG, 1.5)
+    assert not rules.step(22, [a, b], [], CONFIG, 1.5)
+
+
+def test_crossing_moving_upright_and_distant_phones() -> None:
+    rules = Rules()
+    for t in range(7):
+        a = person(1, t * 15, False)
+        b = person(2, 250 - t * 15, False)
+        assert not rules.step(t, [a, b], [[500, 500, 510, 510]], CONFIG, 2)
+    assert not resting(a)
+    assert not phone_near(a, [], 0.1)
+    assert not close(person(1, 0), person(2, 300), 1.0)
+    no_pose = Track(1, (0, 0, 20, 30), [None] * 17, 0.8)
+    assert not any(rules.step(t, [no_pose], [], CONFIG, 2) for t in range(10, 15))
+
+
+def test_identity_vote_conflict_loss_revocation_and_ambiguity() -> None:
+    cache = TrackIdentities()
+    state = cache.tracks.setdefault(1, Identity())
+    for _ in range(2):
+        state.observe("a", 0.8, 3)
+    assert state.employee is None
+    state.observe("a", 0.8, 3)
+    assert state.employee == "a"
+    state.observe("b", 0.9, 3)
+    assert state.employee is None
+    for _ in range(3):
+        state.observe("b", 0.9, 3)
+    cache.retain({1}, {"a"})
+    assert not cache.tracks
+    cache.tracks[1] = Identity(employee="a")
+    cache.retain(set(), {"a"})
+    assert not cache.tracks
+    templates = [
+        {"employee_id": "a", "embedding": [1, 0]},
+        {"employee_id": "b", "embedding": [0.999, 0.001]},
+    ]
+    assert match([1, 0], templates, 0.45, 0.04)[0] is None
+    assert match([0, 1], templates, 0.45, 0.04)[0] is None
+    assert match([1, 0], templates[:1], 0.45, 0.04)[0] == "a"

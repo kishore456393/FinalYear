@@ -2,8 +2,10 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from hmac import compare_digest
+from os import environ
 from uuid import UUID
 
+import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -11,6 +13,8 @@ from starlette.concurrency import run_in_threadpool
 
 from .cameras import Cameras
 from .config import ROOT, Settings
+from .events import Publisher, fetch_feed
+from .identity import match
 from .vision import Faces, Source, decode_image, jpeg, open_source, preview
 
 
@@ -19,9 +23,14 @@ class Start(Source):
 
 
 def create_app(config: Settings | None = None) -> FastAPI:
-    config = config or Settings(_env_file=ROOT.parents[1] / ".env")
-    cameras = Cameras(config)
+    config = config or Settings(
+        _env_file=None
+        if "INFERENCE_SERVICE_TOKEN" in environ and "API_SERVICE_TOKEN" in environ
+        else ROOT.parents[1] / ".env"
+    )
     faces = Faces(config)
+    publisher = Publisher(config)
+    cameras = Cameras(config, faces, publisher)
 
     async def worker_auth(x_service_token: str = Header(default="")) -> None:
         if not compare_digest(
@@ -32,9 +41,12 @@ def create_app(config: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        publisher.thread.start()
         yield
         if cameras.current:
             await run_in_threadpool(cameras.stop, cameras.current.key)
+        publisher.stop.set()
+        await run_in_threadpool(publisher.thread.join, 5)
 
     app = FastAPI(
         dependencies=[Depends(worker_auth)],
@@ -75,6 +87,25 @@ def create_app(config: Settings | None = None) -> FastAPI:
             return {"face_count": 1, "quality": quality, "embedding": vector}
 
         return await run_in_threadpool(extract)
+
+    @app.post("/identify/{org}")
+    async def identify(org: UUID, request: Request) -> dict:
+        sample = await embed(request)
+        try:
+            feed = await run_in_threadpool(fetch_feed, config, org)
+        except (ValueError, httpx.HTTPError):
+            return {"name": "Unidentified", "employee_id": None, "similarity": 0}
+        key, score = match(
+            sample["embedding"],
+            feed["templates"],
+            feed["thresholds"]["face_match_threshold"],
+            config.match_margin,
+        )
+        name = next(
+            (t["name"] for t in feed["templates"] if t["employee_id"] == key),
+            "Unidentified",
+        )
+        return {"name": name, "employee_id": key, "similarity": score}
 
     @app.post("/sources/test")
     def test(source: Source) -> Response:

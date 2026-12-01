@@ -2,11 +2,13 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     LargeBinary,
     Text,
     UniqueConstraint,
@@ -149,3 +151,39 @@ class AuditLog(Base):
     at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class ActivityEvent(Base):
+    __tablename__ = "events"
+    __table_args__ = (
+        ForeignKeyConstraint(["org_id", "camera_id"], ["cameras.org_id", "cameras.id"]),
+        ForeignKeyConstraint(
+            ["org_id", "employee_id"], ["employees.org_id", "employees.id"]
+        ),
+        CheckConstraint(
+            "activity IN ('phone_use','inactivity','resting','extended_interaction')"
+        ),
+        CheckConstraint("status IN ('new','confirmed','rejected')"),
+        CheckConstraint("severity IN ('alert','needs_review')"),
+        Index("ix_events_org_time", "org_id", "rule_fired_at"),
+    )
+    org_id: Mapped[UUID] = mapped_column(ForeignKey("orgs.id"), primary_key=True)
+    event_id: Mapped[UUID] = mapped_column(primary_key=True)
+    camera_id: Mapped[UUID]
+    employee_id: Mapped[UUID | None]
+    identity_confidence: Mapped[float | None]
+    activity: Mapped[str]
+    severity: Mapped[str]
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    rule_fired_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    confidence: Mapped[float]
+    status: Mapped[str] = mapped_column(default="new")
+    snapshot_key: Mapped[str]
+    synthetic: Mapped[bool] = mapped_column(default=False)
+
+
+class RuleSettings(Base):
+    __tablename__ = "rule_settings"
+    org_id: Mapped[UUID] = mapped_column(ForeignKey("orgs.id"), primary_key=True)
+    thresholds: Mapped[dict] = mapped_column(JSON)

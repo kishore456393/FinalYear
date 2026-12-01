@@ -29,6 +29,7 @@ services:
     networks: [backend]
   api:
     build: ./services/api
+    volumes: [evidence:/var/lib/workplace/evidence]
     environment:
       APP_ENV: ${APP_ENV:-development}
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
@@ -65,5 +66,5 @@ services:
     depends_on: [api]
     ports: ["127.0.0.1:3000:3000"]
     networks: [public]
-volumes: {pgdata: {}, redisdata: {}, miniodata: {}}
+volumes: {pgdata: {}, redisdata: {}, miniodata: {}, evidence: {}}
 networks: {backend: {internal: true}, public: {}}

@@ -6,7 +6,8 @@ from uuid import UUID
 import cv2
 
 from .config import Settings
-from .vision import Detector, Source, annotate, jpeg, open_source
+from .events import Publisher, Session
+from .vision import Detector, Faces, Source, annotate, jpeg, open_source
 
 
 @dataclass
@@ -21,11 +22,21 @@ class Metrics:
 
 
 class CameraWorker:
-    def __init__(self, key: UUID, org: UUID, source: Source, config: Settings) -> None:
+    def __init__(
+        self,
+        key: UUID,
+        org: UUID,
+        source: Source,
+        config: Settings,
+        faces: Faces,
+        publisher: Publisher,
+    ) -> None:
         self.key = key
         self.org = org
         self.source = source
         self.config = config
+        self.faces = faces
+        self.publisher = publisher
         self.stop = Event()
         self.changed = Condition()
         self.metrics = Metrics()
@@ -71,6 +82,7 @@ class CameraWorker:
         import torch
 
         detector = Detector(self.config)
+        session = Session(self.config, self.org, self.faces)
         previous = 0.0
         while not self.stop.is_set():
             start = monotonic()
@@ -80,11 +92,15 @@ class CameraWorker:
                     cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
                     # File rewind starts a new track session.
                     detector.pose.predictor = None
+                    session = Session(self.config, self.org, self.faces)
                     previous = 0.0
                     continue
                 raise ValueError("Stream interrupted.")
-            tracks, _phones = detector.detect(frame)
-            output = jpeg(annotate(frame, tracks, {}))
+            tracks, phones = detector.detect(frame)
+            names, hits = session.analyze(start, frame, tracks, phones)
+            output = jpeg(annotate(frame, tracks, names))
+            for hit in hits:
+                self.publisher.offer(session.event(self.key, hit), output)
             elapsed = monotonic() - start
             with self.changed:
                 self.latest = output
@@ -104,8 +120,10 @@ class CameraWorker:
 
 
 class Cameras:
-    def __init__(self, config: Settings) -> None:
+    def __init__(self, config: Settings, faces: Faces, publisher: Publisher) -> None:
         self.config = config
+        self.faces = faces
+        self.publisher = publisher
         self.lock = Lock()
         self.current: CameraWorker | None = None
 
@@ -115,7 +133,9 @@ class Cameras:
                 if self.current.key == key and not self.current.stop.is_set():
                     return
                 raise ValueError("Stop the active camera first.")
-            worker = CameraWorker(key, org, source, self.config)
+            worker = CameraWorker(
+                key, org, source, self.config, self.faces, self.publisher
+            )
             self.current = worker
             worker.thread.start()
 

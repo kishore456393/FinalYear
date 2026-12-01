@@ -3,13 +3,13 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import delete
+from sqlalchemy import delete, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.workspace import audit, cipher
-from app.models import Consent, Employee, FaceEmbedding
+from app.models import ActivityEvent, Consent, Employee, FaceEmbedding
 from app.repositories.employees import active_consent, directory, employee
 from app.schemas.employees import (
     CaptureResult,
@@ -56,6 +56,13 @@ async def save_employee(
             )
     elif consent is not None:
         consent.withdrawn_at = now
+        await db.execute(
+            update(ActivityEvent)
+            .where(
+                ActivityEvent.org_id == row.org_id, ActivityEvent.employee_id == row.id
+            )
+            .values(employee_id=None, identity_confidence=None)
+        )
         await db.execute(
             delete(FaceEmbedding).where(
                 FaceEmbedding.org_id == row.org_id, FaceEmbedding.employee_id == row.id

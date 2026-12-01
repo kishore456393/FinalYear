@@ -19,6 +19,7 @@ from app.routers.auth import (
 from app.routers.auth import router as auth_router
 from app.routers.cameras import router as camera_router
 from app.routers.employees import router as employee_router
+from app.routers.events import router as event_router
 from app.routers.health import router as health_router
 from app.routers.setup import router as setup_router
 from app.services.login import AuthRateLimit, LoginLimited, LoginService
@@ -84,4 +85,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(setup_router)
     app.include_router(employee_router)
     app.include_router(camera_router)
+    app.include_router(event_router)
     return app

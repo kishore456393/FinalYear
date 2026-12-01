@@ -1,0 +1,63 @@
+"use client";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, X } from "lucide-react";
+import { api,type Employee } from "../lib/api";
+import { Badge,Empty,Modal,Notice,Skeleton } from "./workspace-ui";
+
+export const activities:Record<string,string>={phone_use:"Phone use",inactivity:"Inactivity",resting:"Resting",extended_interaction:"Extended interaction"};
+export type ActivityEvent={event_id:string;camera_id:string;camera:string;employee_id:string|null;identity:string;identity_confidence:number|null;activity:string;severity:string;started_at:string;ended_at:string;rule_fired_at:string;confidence:number;status:string;synthetic:boolean};
+export function useEvents(){
+  return useQuery({queryKey:["events"],queryFn:()=>api<ActivityEvent[]>("events"),refetchInterval:2000});
+}
+export const dateTime=(value:string)=>new Date(value).toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"});
+export function Snapshot({row}:{row:ActivityEvent}){
+  const grant=useQuery({queryKey:["snapshot",row.event_id],queryFn:()=>api<{url:string}>("events/"+row.event_id+"/evidence-url",{method:"POST"}),staleTime:0,refetchOnMount:"always"});
+  return grant.error?<span>Snapshot unavailable</span>:grant.data?<img alt={"Evidence for "+activities[row.activity]} src={grant.data.url}/>:<span aria-label="Loading evidence">…</span>;
+}
+export function ReviewActions({row,full=false}:{row:ActivityEvent;full?:boolean}){
+  const client=useQueryClient();
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState("");
+  const [error,setError]=useState("");
+  const roster=useQuery({queryKey:["employees"],queryFn:()=>api<Employee[]>("employees"),enabled:full});
+  const [selection,setSelection]=useState(row.employee_id??"");
+  async function update(change:object){setBusy(true);setError("");setMessage("");
+    try{const item=await api<ActivityEvent>("events/"+row.event_id,{method:"PATCH",body:JSON.stringify(change)});
+      client.setQueryData<ActivityEvent[]>(["events"],old=>old?.map(e=>e.event_id===item.event_id?item:e));
+      setMessage("Review saved.");}
+    catch(e){setError(e instanceof Error?e.message:"Could not save review.");}finally{setBusy(false);}
+  }
+  return <><div className="review-actions">
+    <button disabled={busy||row.status==="confirmed"} onClick={()=>update({status:"confirmed"})}><Check size={14}/>Confirm</button>
+    <button disabled={busy||row.status==="rejected"} onClick={()=>update({status:"rejected"})}><X size={14}/>Reject</button></div>
+    {full && <div className="stack"><label className="field">Assign identity<select value={selection} onChange={e=>setSelection(e.target.value)}><option value="">Unidentified</option>{roster.data?.filter(e=>e.is_active&&e.consent).map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
+    <button className="action quiet" disabled={busy || selection===(row.employee_id??"")} onClick={()=>update({employee_id:selection||null})}>Save identity</button></div>}
+    {message && <Notice>{message}</Notice>}{error && <Notice error>{error}</Notice>}</>;
+}
+export function EventDetail({row,close}:{row:ActivityEvent;close:()=>void}){
+  return <Modal drawer title={activities[row.activity]} close={close}><div className="stack">
+    <div className="evidence"><Snapshot row={row}/></div>
+    <Badge>{row.severity==="needs_review"?"Needs review":"Alert"} · {row.status}</Badge>
+    <dl>{Object.entries({"Employee":row.identity,"Camera":row.camera,"Started":dateTime(row.started_at),"Ended":dateTime(row.ended_at),"Rule fired":dateTime(row.rule_fired_at),"Detection confidence":Math.round(100*row.confidence)+"%","Identity similarity":row.identity_confidence?.toFixed(2)??"—","Source":row.synthetic?"Synthetic demo":"Camera detection"}).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+    <ReviewActions full row={row}/></div></Modal>;
+}
+export function Alerts({compact=false}:{compact?:boolean}){
+  const list=useEvents();
+  const [activity,setActivity]=useState("");
+  const [status,setStatus]=useState(compact?"new":"");
+  const [limit,setLimit]=useState(12);
+  const [selected,setSelected]=useState("");
+  const all=(list.data??[]).filter(e=>(!activity||activity===e.activity)&&(!status||status===e.status));
+  const current=list.data?.find(e=>e.event_id===selected);
+  return <>{!compact && <div className="toolbar"><select aria-label="Filter activity" value={activity} onChange={e=>setActivity(e.target.value)}><option value="">All activities</option>{Object.entries(activities).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
+    <select aria-label="Filter status" value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option>{["new","confirmed","rejected"].map(s=><option key={s}>{s}</option>)}</select></div>}
+    {list.isPending?<Skeleton/>:list.error?<Notice error>{list.error.message}</Notice>:!all.length?<Empty>No matching alerts.</Empty>:
+    <div className="event-list">{all.slice(0,compact?5:limit).map(e=><article key={e.event_id}>
+      {!compact && <button className="thumbnail" onClick={()=>setSelected(e.event_id)} aria-label={"View evidence for "+activities[e.activity]}><Snapshot row={e}/></button>}
+      <div><button className="event-title" onClick={()=>setSelected(e.event_id)}>{activities[e.activity]}</button><p>{e.identity} · {e.camera}</p><small>{dateTime(e.rule_fired_at)}</small>
+      <div><Badge tone={e.severity==="needs_review"?"warn":""}>{e.severity==="needs_review"?"Needs review":"Alert"} · {e.status}</Badge>{e.synthetic && <Badge>Demo</Badge>}</div></div>
+      {!compact && <ReviewActions row={e}/>}</article>)}</div>}
+    {!compact && all.length>limit && <button className="action quiet" onClick={()=>setLimit(limit+12)}>Load more</button>}
+    {current && <EventDetail row={current} close={()=>setSelected("")}/>}</>;
+}
