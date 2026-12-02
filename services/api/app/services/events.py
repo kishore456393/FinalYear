@@ -52,6 +52,7 @@ async def template_feed(db: AsyncSession, org: UUID) -> TemplateFeed:
             )
             .exists(),
         )
+        .order_by(FaceEmbedding.employee_id, FaceEmbedding.pose)
     )
     templates = [
         EncryptedTemplate(

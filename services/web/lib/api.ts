@@ -43,4 +43,5 @@ export type Employee = {
   consent: boolean;
   is_active: boolean;
   poses: string[];
+  captures: { pose: string; quality: number }[];
 };

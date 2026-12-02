@@ -8,6 +8,8 @@ Managers can delete one report event with `DELETE /events/{id}`. A successful re
 
 In the demo, managers can edit employees with `PATCH /employees/{id}` and delete them with `DELETE /employees/{id}`. Delete returns 204, removes the employee, consent history and face templates, and clears employee references on events so reports show Unidentified. Both routes enforce organization scope and browser write checks.
 
+Employee responses include saved capture poses and quality scores. `DELETE /employees/{id}/enroll/{pose}` removes one capture and requests an inference refresh. Use the existing enrollment POST to capture that pose again. The browser displays pose placeholders because enrollment photos are discarded.
+
 First-run setup uses `GET /auth/setup` to indicate availability and `POST /auth/setup` to create the first demo manager. Setup requires a configured setup token, browser origin and CSRF checks, and is rate limited. It returns 404 once permanently closed. The token and password are accepted only in the request body and are never returned or logged.
 
 For the local single-organization demo, the API uses `AUTH_ORG_ID` from server configuration and looks up the manager within that organization. Send `POST /auth/login` with JSON fields `email` and `password`, the configured `FRONTEND_ORIGIN` in the `Origin` header, and `X-CSRF-Protection: 1`. A frontend on another port uses a credentialed request. Login normalizes the email the same way as the bootstrap command. Invalid credentials, an inactive account, a wrong role, and a wrong organization all receive the same generic `401`. Invalid request fields receive a generic `422`.

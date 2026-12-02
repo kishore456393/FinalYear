@@ -131,6 +131,17 @@ async def enroll(
     return CaptureResult(pose=pose, quality=result.quality)
 
 
+async def remove_capture(
+    db: AsyncSession, manager: ManagerIdentity, key: UUID, pose: Pose
+) -> None:
+    await employee(db, manager.org_id, key, lock=True)
+    template = await db.get(FaceEmbedding, (manager.org_id, key, pose))
+    if template is None:
+        raise HTTPException(404, "Enrollment capture not found.")
+    await db.delete(template)
+    audit(db, manager, "employee.capture.remove", key)
+
+
 async def identify(
     db: AsyncSession, manager: ManagerIdentity, config: Settings, image: bytes
 ) -> IdentityResult:

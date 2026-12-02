@@ -16,6 +16,7 @@ from app.services.employees import (
     enroll,
     identify,
     refresh_worker_templates,
+    remove_capture,
     remove_employee,
     save_employee,
 )
@@ -68,6 +69,19 @@ async def capture(
     )
     background.add_task(refresh_worker_templates, config, manager.org_id)
     return result
+
+
+@router.delete("/{key}/enroll/{pose}", status_code=204)
+async def delete_capture(
+    key: UUID,
+    pose: Pose,
+    db: Database,
+    manager: Manager,
+    config: Config,
+    background: BackgroundTasks,
+) -> None:
+    await remove_capture(db, manager, key, pose)
+    background.add_task(refresh_worker_templates, config, manager.org_id)
 
 
 @router.post("/identify")

@@ -17,6 +17,43 @@ DATA = {
 }
 
 
+def test_remove_and_readd_capture(
+    workspace: Workspace, monkeypatch: MonkeyPatch
+) -> None:
+    client, manager, other = workspace
+    worker = AsyncMock(
+        return_value=httpx.Response(
+            200, json={"embedding": [0.125] * 512, "quality": 0.9, "face_count": 1}
+        )
+    )
+    monkeypatch.setattr("app.services.employees.call_worker", worker)
+    key = client.post("/employees", json=DATA).json()["id"]
+    path = f"/employees/{key}/enroll/front"
+    headers = {"content-type": "image/jpeg"}
+    service = {
+        "X-Service-Token": client.app.state.config.api_service_token.get_secret_value()
+    }
+    assert client.post(path, content=b"fixture", headers=headers).status_code == 200
+    assert client.get("/employees").json()[0]["captures"] == [
+        {"pose": "front", "quality": 0.9}
+    ]
+    client.app.dependency_overrides[manager_guard] = lambda: other
+    assert client.delete(path).status_code == 404
+    client.app.dependency_overrides[manager_guard] = lambda: manager
+    worker.reset_mock()
+    assert client.delete(path).status_code == 204
+    worker.assert_awaited_once_with(
+        client.app.state.config, f"/templates/refresh/{manager.org_id}"
+    )
+    assert client.get("/internal/embeddings", headers=service).json()["templates"] == []
+    assert client.get("/employees").json()[0]["captures"] == []
+    assert client.post(path, content=b"fixture", headers=headers).status_code == 200
+    assert (
+        len(client.get("/internal/embeddings", headers=service).json()["templates"])
+        == 1
+    )
+
+
 def test_directory_enrollment_withdrawal_and_isolation(
     workspace: Workspace, monkeypatch: MonkeyPatch
 ) -> None:

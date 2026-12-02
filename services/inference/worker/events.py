@@ -106,6 +106,10 @@ class Session:
                 data = fetch_feed(self.config, self.org)
                 if self.thresholds != data["thresholds"]:
                     self.rules = Rules()
+                if (
+                    self.thresholds != data["thresholds"]
+                    or self.templates != data["templates"]
+                ):
                     self.ids = TrackIdentities()
                 self.templates, self.thresholds = data["templates"], data["thresholds"]
                 self.refresh_at = now + self.config.template_refresh_seconds
