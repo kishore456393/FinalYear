@@ -147,3 +147,11 @@ async def identify(
     return IdentityResult(
         employee_id=None, name="Unidentified", similarity=result.similarity
     )
+
+
+async def refresh_worker_templates(config: Settings, org: UUID) -> None:
+    try:
+        await call_worker(config, f"/templates/refresh/{org}")
+    except HTTPException:
+        # The worker still refreshes periodically if this notification fails.
+        return

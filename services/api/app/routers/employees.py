@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, BackgroundTasks, Request
 
 from app.core.workspace import Config, Database, Manager, audit, read_image
 from app.repositories.employees import directory
@@ -12,7 +12,13 @@ from app.schemas.employees import (
     IdentityResult,
     Pose,
 )
-from app.services.employees import enroll, identify, remove_employee, save_employee
+from app.services.employees import (
+    enroll,
+    identify,
+    refresh_worker_templates,
+    remove_employee,
+    save_employee,
+)
 
 router = APIRouter(prefix="/employees")
 
@@ -45,13 +51,16 @@ async def capture(
     key: UUID,
     pose: Pose,
     request: Request,
+    background: BackgroundTasks,
     db: Database,
     manager: Manager,
     config: Config,
 ) -> CaptureResult:
-    return await enroll(
+    result = await enroll(
         db, manager, config, key, pose, await read_image(request, config)
     )
+    background.add_task(refresh_worker_templates, config, manager.org_id)
+    return result
 
 
 @router.post("/identify")

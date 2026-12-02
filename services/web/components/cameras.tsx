@@ -14,6 +14,7 @@ export type Camera = {
   fps: number;
   latency_ms: number;
   gpu_memory_mb: number;
+  matches: Record<string, {best_score: number | null; votes: number}>;
 };
 export function useCameras() {
   return useQuery({
@@ -237,7 +238,7 @@ export function Cameras() {
   );
 }
 
-export function Feed({ camera }: { camera: Camera }) {
+export function Feed({ camera, debug = false }: { camera: Camera; debug?: boolean }) {
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
@@ -299,6 +300,18 @@ export function Feed({ camera }: { camera: Camera }) {
       ) : (
         <Skeleton />
       )}
+      {debug && (
+        <details>
+          <summary>Face match diagnostics</summary>
+          {Object.entries(camera.matches).length === 0 ? <p>No active tracks.</p> : (
+            <ul>
+              {Object.entries(camera.matches).map(([id, match]) => (
+                <li key={id}>Track {id} · Best score {match.best_score?.toFixed(2) ?? "—"} · Consistent matches {match.votes}</li>
+              ))}
+            </ul>
+          )}
+        </details>
+      )}
     </div>
   );
 }
@@ -310,7 +323,7 @@ export function Live() {
   ) : list.error ? (
     <Notice error>{list.error.message}</Notice>
   ) : online.length ? (
-    online.map((c) => <Feed key={c.id} camera={c} />)
+    online.map((c) => <Feed key={c.id} camera={c} debug />)
   ) : (
     <Empty>Start a camera on the Cameras page to view live tracking.</Empty>
   );

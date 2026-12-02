@@ -18,6 +18,7 @@ def test_event_snapshot_omits_live_identity_overlay(
     detector.detect.return_value = ([track], [])
     monkeypatch.setattr(cameras, "Detector", lambda _: detector)
     session = Mock()
+    session.ids.tracks = {}
     session.analyze.return_value = ({1: "Sample Volunteer"}, [Mock()])
     monkeypatch.setattr(cameras, "Session", lambda *_: session)
     publisher = Mock()

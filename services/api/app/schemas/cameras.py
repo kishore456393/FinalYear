@@ -56,6 +56,11 @@ class CameraInput(BaseModel):
         return f"{url.scheme}://{url.hostname}"
 
 
+class TrackMatch(BaseModel):
+    best_score: float | None
+    votes: int
+
+
 class CameraView(BaseModel):
     id: UUID
     name: str
@@ -65,6 +70,7 @@ class CameraView(BaseModel):
     fps: float = 0
     latency_ms: float = 0
     gpu_memory_mb: float = 0
+    matches: dict[int, TrackMatch] = Field(default_factory=dict)
 
 
 class MediaGrant(BaseModel):

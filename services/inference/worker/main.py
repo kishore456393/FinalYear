@@ -107,6 +107,12 @@ def create_app(config: Settings | None = None) -> FastAPI:
         )
         return {"name": name, "employee_id": key, "similarity": score}
 
+    @app.post("/templates/refresh/{org}", status_code=204)
+    def refresh_templates(org: UUID) -> None:
+        camera = cameras.current
+        if camera and camera.org == org:
+            camera.refresh_templates.set()
+
     @app.post("/sources/test")
     def test(source: Source) -> Response:
         cap = open_source(source, config)

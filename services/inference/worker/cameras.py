@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from threading import Condition, Event, Lock, Thread
 from time import monotonic
 from uuid import UUID
@@ -19,6 +19,7 @@ class Metrics:
     tracks: int = 0
     frames: int = 0
     reconnects: int = 0
+    matches: dict[int, dict[str, float | int | None]] = field(default_factory=dict)
 
 
 class CameraWorker:
@@ -38,6 +39,7 @@ class CameraWorker:
         self.faces = faces
         self.publisher = publisher
         self.stop = Event()
+        self.refresh_templates = Event()
         self.changed = Condition()
         self.metrics = Metrics()
         self.latest: bytes | None = None
@@ -97,6 +99,9 @@ class CameraWorker:
                     continue
                 raise ValueError("Stream interrupted.")
             tracks, phones = detector.detect(frame)
+            if self.refresh_templates.is_set():
+                self.refresh_templates.clear()
+                session.refresh_at = 0.0
             names, hits = session.analyze(start, frame, tracks, phones)
             output = jpeg(annotate(frame, tracks, names))
             if hits:
@@ -110,6 +115,10 @@ class CameraWorker:
                 self.metrics.status = "online"
                 self.metrics.frames += 1
                 self.metrics.tracks = len(tracks)
+                self.metrics.matches = {
+                    key: {"best_score": state.best_score, "votes": state.votes}
+                    for key, state in session.ids.tracks.items()
+                }
                 self.metrics.latency_ms = round(elapsed * 1000, 2)
                 self.metrics.fps = round(1 / (start - previous), 2) if previous else 0
                 self.metrics.gpu_memory_mb = (

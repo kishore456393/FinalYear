@@ -58,8 +58,10 @@ def test_identity_vote_conflict_loss_revocation_and_ambiguity() -> None:
     for _ in range(2):
         state.observe("a", 0.8, 3)
     assert state.employee is None
-    state.observe("a", 0.8, 3)
+    state.observe("a", 0.7, 3)
     assert state.employee == "a"
+    assert state.score == 0.8
+    assert state.best_score == 0.8
     state.observe("b", 0.9, 3)
     assert state.employee is None
     for _ in range(3):

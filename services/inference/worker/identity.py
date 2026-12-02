@@ -32,9 +32,14 @@ class Identity:
     candidate: str | None = None
     votes: int = 0
     score: float = 0
+    best_score: float | None = None
+    candidate_score: float = 0
     next_sample: float = 0
 
     def observe(self, key: str | None, score: float, required: int) -> None:
+        self.best_score = max(
+            score, self.best_score if self.best_score is not None else score
+        )
         if self.employee and key and self.employee != key:
             self.employee = None
             self.candidate = None
@@ -46,10 +51,13 @@ class Identity:
         self.votes = (
             self.votes + 1 if key and self.candidate == key else int(key is not None)
         )
+        self.candidate_score = (
+            max(self.candidate_score, score) if key and self.candidate == key else score
+        )
         self.candidate = key
         if key and self.votes >= required:
             self.employee = key
-            self.score = score
+            self.score = self.candidate_score
 
 
 class TrackIdentities:
