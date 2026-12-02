@@ -27,7 +27,9 @@ Set access and refresh tokens only in HttpOnly cookies. Use Secure cookies over 
 
 ## Media access
 
-Authorize media requests in the API with both the signed URL and a current manager session in the same organization. Bind the signature to the resource and session. Record the manager, organization, resource, issue time, and expiry without recording the signed URL. Keep the bucket, MediaMTX, and RTSP private. See [Privacy and consent](PRIVACY.md) for redaction and deletion.
+Authorize media requests in the API with a short-lived signed URL and a current manager session in the same organization. Bind the signature to the resource and session. Audit link issuance, live stream starts and snapshot requests with the manager ID, organization, resource ID and timestamp. Keep images, names and signed URLs out of audit records. Keep the bucket, MediaMTX and RTSP private.
+
+The site owner removed blur under a closed-site policy. Faces are visible only to authorized managers. The site must restrict the monitored area to enrolled, consenting employees, post signage and give employees notice. [Privacy and consent](PRIVACY.md)
 ## Rules for AI-assisted development
 Review every diff; no real secrets/face data in prompts; review any new dependency; no auto-approved destructive commands.
 
@@ -38,7 +40,7 @@ The review covered manager authentication, organization isolation, the web proxy
 | Severity | Finding and action |
 |---|---|
 | High, fixed | The internal template feed returned readable face vectors. The API now returns stored Fernet ciphertext and the worker decrypts in memory. The endpoint still requires a worker credential and filters by organization, active employee and current consent. Tests cover enrollment, withdrawal, wrong organization and an invalid encryption key. See `services/api/app/services/events.py:57` and `services/inference/worker/events.py:34`. |
-| High, partially fixed | Saved snapshots included an employee name drawn on the image. New evidence contains a pixelated frame and track numbers. Older images can still contain names. Consent withdrawal removes templates and event identity links, but snapshots remain accessible to authorized managers. Before collecting workplace footage, implement immediate withdrawal-based access blocking and retryable file deletion, including historical evidence. See `services/inference/worker/cameras.py:104` and `services/api/app/services/employees.py:58`. |
+| High, partially fixed | New snapshots display track numbers and visible faces. Older snapshots may contain names. Withdrawal removes templates and event identity links. Historical snapshots remain accessible to authorized managers pending implementation of withdrawal-based access blocking and retryable file deletion. |
 | High, open | The configured retention period has no scheduled cleanup. Implement and verify expiry of evidence files and associated events, including retries and restoration from backups, before using real employee data. See `.env.example:29` and `docs/PRIVACY.md`. |
 | Medium, fixed | A second session for the same manager could redeem the first session's media grant. Both issuance and redemption now require the issuing session ID alongside the manager, organization, resource and expiry. Existing grants must be reissued. See `services/api/app/services/media.py:19`. |
 | Medium, open | The Windows worker listens on all interfaces for Docker access. The private HTTP connections carry bearer tokens, camera sources and enrollment traffic. Limit inbound access to the local Docker host and use authenticated TLS before extending the deployment to a shared network. See `scripts/start-inference.bat:4` and `services/api/app/core/config.py:21`. |

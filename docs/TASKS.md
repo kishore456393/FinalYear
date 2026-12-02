@@ -2,6 +2,8 @@
 
 ## In progress
 
+- The closed-site build shows clear media to authorized managers and audits live stream starts and snapshot requests. See [the site policy](PRIVACY.md#closed-site-video-policy).
+
 - Reports show signed snapshot thumbnails and support audited deletion of individual events. Apply migration 0009 before testing report deletion.
 
 - Live can show motion, phone overlap and nearest-track distance. Settings explains each threshold with an example.

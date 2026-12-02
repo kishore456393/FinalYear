@@ -1,18 +1,18 @@
 # Privacy & consent (verify against current Indian law, e.g. the DPDP Act 2023 and Rules, with your institution)
 - Collect written consent from every enrolled person; record in `consents`.
 - Purpose limitation: use only for stated activity analytics.
-- Minimize: store encrypted templates, event records, and short redacted evidence. Keep the rolling video buffer in memory and do not store continuous video.
+- Store encrypted templates, event records and short evidence. Keep the rolling video buffer in memory and do not store continuous video.
 - Retention: delete events, clips, and snapshots after the configured period. Apply the withdrawal and deletion rules below.
 - Access: managers use the API for live video, clips, and snapshots. Audit each signed URL issued and keep links short-lived.
 - Transparency: notice displayed in monitored areas; employees can request their data.
 - Human review: no automatic penalties; events are alerts for a manager to review.
 - Testing: use only consenting volunteers for project data.
 
-## Video and blurring
+## Closed-site video policy
 
-Blur all visible faces in clips and snapshots before saving the files, including faces of people in the background. Store and serve only the redacted copy. If blurring fails or the clip cannot be reliably redacted, mark the evidence unavailable and discard the unredacted copy. Live view does not record video. Keep it off until the API can serve a redacted feed and the institution approves its use.
+The site owner removed blur for this closed working area. Site policy permits only enrolled, consenting employees in the monitored area. Post signage at entrances, give employees notice before monitoring, and pause monitoring if anyone else enters or consent is withdrawn. Faces in previews, live video and snapshots are visible only to authorized managers.
 
-Audit each media URL when issued, including renewals. An issuance record shows that access was granted. It does not show whether someone played the video. The API still checks the manager's session and organization whenever media is requested.
+Audit each signed media link issued, each successful live stream start and each successful snapshot request. Record the manager, organization, camera or event ID and timestamp.
 
 ## Withdrawal and employee deletion
 
