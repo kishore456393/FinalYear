@@ -1,12 +1,14 @@
 from datetime import datetime
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     LargeBinary,
     Text,
     UniqueConstraint,
@@ -40,6 +42,9 @@ class Camera(Base):
     )
     name: Mapped[str] = mapped_column(Text)
     rtsp_url_encrypted: Mapped[str] = mapped_column(Text)
+    source_type: Mapped[str] = mapped_column(server_default="rtsp")
+    source_label: Mapped[str] = mapped_column(server_default="RTSP camera")
+    last_status: Mapped[str] = mapped_column(server_default="offline")
     location: Mapped[str | None] = mapped_column(Text)
     is_active: Mapped[bool | None] = mapped_column(Boolean, server_default=true())
 
@@ -89,3 +94,96 @@ class AuthSession(Base):
     refresh_digest: Mapped[bytes] = mapped_column(LargeBinary)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Employee(Base):
+    __tablename__ = "employees"
+    __table_args__ = (UniqueConstraint("org_id", "code"),)
+    org_id: Mapped[UUID] = mapped_column(ForeignKey("orgs.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    code: Mapped[str]
+    name: Mapped[str]
+    department: Mapped[str]
+    is_active: Mapped[bool] = mapped_column(default=True)
+
+
+class Consent(Base):
+    __tablename__ = "consents"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["org_id", "employee_id"], ["employees.org_id", "employees.id"]
+        ),
+    )
+    org_id: Mapped[UUID] = mapped_column(ForeignKey("orgs.id"), primary_key=True)
+    employee_id: Mapped[UUID] = mapped_column(primary_key=True)
+    given_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), primary_key=True
+    )
+    withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    purpose: Mapped[str]
+
+
+class FaceEmbedding(Base):
+    __tablename__ = "face_embeddings"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["org_id", "employee_id"], ["employees.org_id", "employees.id"]
+        ),
+    )
+    org_id: Mapped[UUID] = mapped_column(ForeignKey("orgs.id"), primary_key=True)
+    employee_id: Mapped[UUID] = mapped_column(primary_key=True)
+    pose: Mapped[str] = mapped_column(primary_key=True)
+    ciphertext: Mapped[bytes]
+    quality: Mapped[float]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_log"
+    __table_args__ = (
+        ForeignKeyConstraint(["org_id", "user_id"], ["users.org_id", "users.id"]),
+    )
+    org_id: Mapped[UUID] = mapped_column(ForeignKey("orgs.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID]
+    action: Mapped[str]
+    target_id: Mapped[UUID | None]
+    at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class ActivityEvent(Base):
+    __tablename__ = "events"
+    __table_args__ = (
+        ForeignKeyConstraint(["org_id", "camera_id"], ["cameras.org_id", "cameras.id"]),
+        ForeignKeyConstraint(
+            ["org_id", "employee_id"], ["employees.org_id", "employees.id"]
+        ),
+        CheckConstraint(
+            "activity IN ('phone_use','inactivity','resting','extended_interaction')"
+        ),
+        CheckConstraint("status IN ('new','confirmed','rejected')"),
+        CheckConstraint("severity IN ('alert','needs_review')"),
+        Index("ix_events_org_time", "org_id", "rule_fired_at"),
+    )
+    org_id: Mapped[UUID] = mapped_column(ForeignKey("orgs.id"), primary_key=True)
+    event_id: Mapped[UUID] = mapped_column(primary_key=True)
+    camera_id: Mapped[UUID]
+    employee_id: Mapped[UUID | None]
+    identity_confidence: Mapped[float | None]
+    activity: Mapped[str]
+    severity: Mapped[str]
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    rule_fired_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    confidence: Mapped[float]
+    status: Mapped[str] = mapped_column(default="new")
+    snapshot_key: Mapped[str]
+    synthetic: Mapped[bool] = mapped_column(default=False)
+
+
+class RuleSettings(Base):
+    __tablename__ = "rule_settings"
+    org_id: Mapped[UUID] = mapped_column(ForeignKey("orgs.id"), primary_key=True)
+    thresholds: Mapped[dict] = mapped_column(JSON)

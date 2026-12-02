@@ -1,3 +1,4 @@
+from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -17,6 +18,13 @@ class Settings(BaseSettings):
     auth_org_id: UUID | None = None
     jwt_secret: SecretStr | None = None
     setup_token: SecretStr | None = None
+    inference_url: str = "http://host.docker.internal:8001"
+    media_ttl_seconds: int = Field(default=120, ge=15, le=300)
+    evidence_dir: Path = Path("/var/lib/workplace/evidence")
+    inference_service_token: SecretStr | None = Field(default=None, min_length=32)
+    api_service_token: SecretStr | None = Field(default=None, min_length=32)
+    embedding_encryption_key: SecretStr | None = None
+    max_image_bytes: int = Field(default=4_194_304, ge=1024)
     auth_access_ttl_min: int = Field(default=10, ge=1, le=10)
     auth_refresh_ttl_hours: int = Field(default=8, ge=1, le=8)
     auth_window_seconds: int = Field(default=60, ge=1)

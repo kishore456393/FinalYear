@@ -1,8 +1,10 @@
 # Use the API virtual environment when it is available.
 ifeq ($(OS),Windows_NT)
 VENV_PYTHON := services/api/.venv/Scripts/python.exe
+INFERENCE_VENV := services/inference/.venv/Scripts/python.exe
 else
 VENV_PYTHON := services/api/.venv/bin/python
+INFERENCE_VENV := services/inference/.venv/bin/python
 endif
 
 ifneq ($(wildcard $(VENV_PYTHON)),)
@@ -12,6 +14,7 @@ PYTHON := python
 endif
 
 # Docker commands run from the project root.
+INFERENCE_PYTHON := $(if $(wildcard $(INFERENCE_VENV)),$(INFERENCE_VENV),$(PYTHON))
 .PHONY: up down test lint migrate revision audit
 
 up:
@@ -24,7 +27,7 @@ down:
 test:
 	$(PYTHON) -m pytest -q $(PYTEST_ARGS) services/api/tests
 ifneq ($(wildcard services/inference/tests),)
-	$(PYTHON) -m pytest -q $(PYTEST_ARGS) services/inference/tests
+	$(INFERENCE_PYTHON) -m pytest -q $(PYTEST_ARGS) services/inference/tests
 else
 	@echo Skipping inference tests: no tests folder.
 endif

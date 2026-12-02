@@ -1,0 +1,231 @@
+import os
+import struct
+import zlib
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from uuid import UUID, uuid5
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings
+from app.core.workspace import audit
+from app.models import (
+    ActivityEvent,
+    Camera,
+    Consent,
+    Employee,
+    FaceEmbedding,
+    Organization,
+)
+from app.repositories.cameras import get_camera
+from app.repositories.events import event, listing, thresholds
+from app.schemas.events import (
+    EncryptedTemplate,
+    EventInput,
+    EventView,
+    Review,
+    TemplateFeed,
+)
+from app.services.auth import ManagerIdentity
+from app.services.employees import eligible
+
+
+async def template_feed(db: AsyncSession, org: UUID) -> TemplateFeed:
+    stmt = (
+        select(FaceEmbedding, Employee.name)
+        .join(
+            Employee,
+            (Employee.org_id == FaceEmbedding.org_id)
+            & (Employee.id == FaceEmbedding.employee_id),
+        )
+        .where(
+            FaceEmbedding.org_id == org,
+            Employee.is_active,
+            select(Consent.employee_id)
+            .where(
+                Consent.org_id == org,
+                Consent.employee_id == Employee.id,
+                Consent.withdrawn_at.is_(None),
+            )
+            .exists(),
+        )
+    )
+    templates = [
+        EncryptedTemplate(
+            employee_id=face.employee_id,
+            name=name,
+            ciphertext=face.ciphertext.decode("ascii"),
+        )
+        for face, name in await db.execute(stmt)
+    ]
+    return TemplateFeed(
+        org_id=org, templates=templates, thresholds=await thresholds(db, org)
+    )
+
+
+def write_snapshot(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=path.parent, delete=False) as f:
+        tmp = Path(f.name)
+        try:
+            f.write(data)
+        except OSError:
+            f.close()
+            tmp.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+async def ingest(
+    db: AsyncSession,
+    org: UUID,
+    c: Settings,
+    data: EventInput,
+    image: bytes,
+    synthetic: bool = False,
+) -> UUID:
+    camera = await get_camera(db, org, data.camera_id, True)
+    existing = await db.get(ActivityEvent, (org, data.event_id))
+    if existing:
+        if existing.camera_id != camera.id:
+            raise HTTPException(409, "Event identifier conflict.")
+        return existing.event_id
+    employee_id = data.employee_id
+    if employee_id:
+        try:
+            await eligible(db, org, employee_id, lock=True)
+        except HTTPException as error:
+            if error.status_code == 404:
+                raise
+            if error.status_code != 409:
+                raise
+            employee_id = None
+    key = f"{org}/{data.event_id}." + ("png" if synthetic else "jpg")
+    row = ActivityEvent(
+        **data.model_dump(exclude={"employee_id", "identity_confidence"}),
+        employee_id=employee_id,
+        identity_confidence=data.identity_confidence if employee_id else None,
+        org_id=org,
+        snapshot_key=key,
+        synthetic=synthetic,
+        severity="needs_review" if data.activity == "extended_interaction" else "alert",
+    )
+    db.add(row)
+    await db.flush()
+    write_snapshot(c.evidence_dir / key, image)
+    return row.event_id
+
+
+async def review(
+    db: AsyncSession, m: ManagerIdentity, key: UUID, data: Review
+) -> EventView:
+    if data.employee_id:
+        await eligible(db, m.org_id, data.employee_id, lock=True)
+    row = await event(db, m.org_id, key, True)
+    if data.status:
+        row.status = data.status
+    if "employee_id" in data.model_fields_set:
+        row.employee_id = data.employee_id
+        row.identity_confidence = None
+    audit(db, m, "event.review." + row.status, key)
+    await db.flush()
+    return (await listing(db, m.org_id, key))[0]
+
+
+def synthetic_snapshot(index: int) -> bytes:
+    width, height = 320, 180
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data))
+            + kind
+            + data
+            + struct.pack(">I", zlib.crc32(kind + data))
+        )
+
+    rows = bytearray()
+    for y in range(height):
+        rows.append(0)
+        for x in range(width):
+            left = 60 + index * 3 % 110
+            outline = (left <= x <= left + 44 and y in (43, 44, 141, 142)) or (
+                43 <= y <= 142 and x in (left, left + 1, left + 43, left + 44)
+            )
+            rows.extend(
+                (125, 228, 169)
+                if outline
+                else ((36, 64, 61) if y % 24 == 0 or x % 32 == 0 else (18, 40, 38))
+            )
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(rows))
+        + chunk(b"IEND", b"")
+    )
+
+
+async def seed(db: AsyncSession, m: ManagerIdentity, c: Settings) -> int:
+    await db.scalar(
+        select(Organization).where(Organization.id == m.org_id).with_for_update()
+    )
+    camera_id = uuid5(m.org_id, "demo.camera")
+    if not await db.get(Camera, camera_id):
+        db.add(
+            Camera(
+                id=camera_id,
+                org_id=m.org_id,
+                name="Demo · Studio",
+                source_type="file",
+                source_label="Synthetic events",
+                rtsp_url_encrypted="",
+                is_active=False,
+            )
+        )
+        await db.flush()
+    added = 0
+    now = datetime.now(UTC).replace(second=0, microsecond=0)
+    demo_ids = []
+    for alias in ("Aster", "Birch", "Cedar"):
+        key = uuid5(m.org_id, "demo.employee." + alias)
+        if not await db.get(Employee, (m.org_id, key)):
+            db.add(
+                Employee(
+                    org_id=m.org_id,
+                    id=key,
+                    code="DEMO-" + key.hex[:10],
+                    name="Demo · " + alias,
+                    department="Synthetic fixtures",
+                    is_active=False,
+                )
+            )
+        demo_ids.append(key)
+    await db.flush()
+    for i in range(24):
+        key = uuid5(m.org_id, f"demo.event.{i}")
+        if await db.get(ActivityEvent, (m.org_id, key)):
+            continue
+        fired = now - timedelta(hours=i * 3)
+        data = EventInput(
+            event_id=key,
+            camera_id=camera_id,
+            activity=("phone_use", "inactivity", "resting", "extended_interaction")[
+                i % 4
+            ],
+            started_at=fired - timedelta(seconds=15 + i),
+            ended_at=fired,
+            rule_fired_at=fired,
+            confidence=0.80 + (i % 10) / 100,
+        )
+        await ingest(db, m.org_id, c, data, synthetic_snapshot(i), True)
+        if i % 4:
+            row = await event(db, m.org_id, key)
+            row.employee_id = demo_ids[i % 3]
+        added += 1
+    audit(db, m, "demo.seed")
+    return added

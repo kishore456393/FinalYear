@@ -1,0 +1,89 @@
+from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+
+Activity = Literal["phone_use", "inactivity", "resting", "extended_interaction"]
+Status = Literal["new", "confirmed", "rejected"]
+
+
+class Thresholds(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    inactivity_seconds: float = Field(default=60, ge=1, le=3600)
+    resting_seconds: float = Field(default=30, ge=1, le=3600)
+    phone_seconds: float = Field(default=3, ge=1, le=120)
+    interaction_seconds: float = Field(default=90, ge=1, le=3600)
+    motion_ratio: float = Field(default=0.045, ge=0.005, le=0.5)
+    interaction_distance: float = Field(default=1.1, ge=0.1, le=4)
+    phone_region_ratio: float = Field(default=0.12, ge=0.01, le=0.5)
+    phone_k: int = Field(default=4, ge=1, le=30)
+    phone_m: int = Field(default=6, ge=1, le=30)
+    cooldown_seconds: float = Field(default=20, ge=1, le=3600)
+    face_match_threshold: float = Field(default=0.45, ge=0.1, le=0.99)
+
+    @model_validator(mode="after")
+    def valid_votes(self) -> "Thresholds":
+        if self.phone_k > self.phone_m:
+            raise ValueError("Votes exceed window.")
+        return self
+
+
+class EncryptedTemplate(BaseModel):
+    employee_id: UUID
+    name: str
+    ciphertext: str
+
+
+class TemplateFeed(BaseModel):
+    org_id: UUID
+    templates: list[EncryptedTemplate]
+    thresholds: Thresholds
+
+
+class EventInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    event_id: UUID
+    camera_id: UUID
+    employee_id: UUID | None = None
+    identity_confidence: float | None = Field(default=None, ge=0, le=1)
+    activity: Activity
+    started_at: AwareDatetime
+    ended_at: AwareDatetime
+    rule_fired_at: AwareDatetime
+    confidence: float = Field(ge=0, le=1)
+
+    @model_validator(mode="after")
+    def time_order(self) -> "EventInput":
+        if self.started_at > self.ended_at or self.ended_at > self.rule_fired_at:
+            raise ValueError("Invalid time range.")
+        return self
+
+
+class EventView(BaseModel):
+    event_id: UUID
+    camera_id: UUID
+    camera: str
+    employee_id: UUID | None
+    identity: str
+    identity_confidence: float | None
+    activity: Activity
+    severity: Literal["alert", "needs_review"]
+    started_at: datetime
+    ended_at: datetime
+    rule_fired_at: datetime
+    confidence: float
+    status: Status
+    synthetic: bool
+
+
+class Review(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["confirmed", "rejected"] | None = None
+    employee_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def has_action(self) -> "Review":
+        if self.status is None and "employee_id" not in self.model_fields_set:
+            raise ValueError("No review action supplied.")
+        return self

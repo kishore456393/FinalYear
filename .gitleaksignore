@@ -1,3 +1,5 @@
 # Synthetic setup tokens in the security test commit. Current tests generate them at runtime.
 59204e63e340a0e8f598e1f65bbf46d865e18697:services/api/tests/test_setup.py:generic-api-key:16
 59204e63e340a0e8f598e1f65bbf46d865e18697:services/api/tests/setup_database_checks.py:generic-api-key:18
+# Historical prose describing the require_role("manager") dependency.
+22ea186cecb4f368dbf28cc9b7a02b83e5984ea9:services/api/AGENTS.md:generic-api-key:4

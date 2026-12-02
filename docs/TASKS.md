@@ -1,5 +1,9 @@
 # 20-day demo plan
 
+## In progress
+
+- P5 checkpoint, 2 December 2026. Steps 1 and 2 passed the GPU benchmark, dependency audits and local security checks. Step 3 resumes clip evaluation. See [security review and remaining risks](SECURITY.md#demo-security-review-2-december-2026).
+
 **Progress — 7 of 27 tasks complete (26%).** The 20 remaining tasks take **82.5 hours** across Days 4–18. **Days 19 and 20 are buffers** of 5–6 hours each for fixes and rehearsal. The whole plan fits 109–111 hours.
 
 The demo runs one camera at a time on the RTX 3050 laptop (4 GB VRAM, 8 GB RAM). Run inference on Windows in a Python 3.11 virtual environment. Keep PostgreSQL and the API in Docker. See [demo mode and the future production design](ARCHITECTURE.md).
