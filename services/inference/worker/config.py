@@ -37,4 +37,4 @@ class Settings(BaseSettings):
     sample_seconds: float = Field(default=1, ge=0.25)
     recheck_seconds: float = Field(default=15, ge=2)
     event_queue_size: int = Field(default=32, ge=1, le=128)
-    max_frame_gap: float = Field(default=2, ge=0.1, le=10)
+    max_frame_gap: float = Field(default=3, ge=0.1, le=10)

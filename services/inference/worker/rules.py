@@ -1,5 +1,6 @@
 """Temporal rule evidence, scoped to one stream session."""
 
+import logging
 from collections import deque
 from dataclasses import dataclass
 from itertools import combinations
@@ -117,6 +118,7 @@ class Rules:
         self.anchors: dict[int, Track] = {}
         self.votes: dict[int, deque[tuple[float, bool]]] = {}
         self.windows: dict[tuple[str, tuple[int, ...]], Window] = {}
+        self.last_seen: dict[int, float] = {}
         self.last: float | None = None
         self.diagnostics: dict[int, dict[str, float | bool | None]] = {}
 
@@ -128,17 +130,26 @@ class Rules:
         config: dict,
         max_gap: float,
     ) -> list[Trigger]:
-        if self.last is not None and (now < self.last or now - self.last > max_gap):
-            self.anchors.clear()
-            self.votes.clear()
-            self.windows.clear()
+        rewind = self.last is not None and now < self.last
         self.last = now
-        present = {t.key for t in tracks}
-        self.anchors = {k: t for k, t in self.anchors.items() if k in present}
-        self.votes = {k: v for k, v in self.votes.items() if k in present}
-        self.windows = {
-            k: w for k, w in self.windows.items() if present.issuperset(k[1])
+        expired = {
+            key
+            for key, seen in self.last_seen.items()
+            if rewind or now - seen > max_gap
         }
+        if expired:
+            reason = "timestamp_rewind" if rewind else "track_gap_expired"
+            for key in expired:
+                logging.getLogger(__name__).info(
+                    "activity_timer_reset reason=%s track=%d", reason, key
+                )
+                del self.last_seen[key]
+                self.anchors.pop(key, None)
+                self.votes.pop(key, None)
+            self.windows = {
+                k: w for k, w in self.windows.items() if expired.isdisjoint(k[1])
+            }
+        self.last_seen.update((track.key, now) for track in tracks)
         hits = []
         still = {}
         self.diagnostics = {}
