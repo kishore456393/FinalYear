@@ -45,12 +45,16 @@ def phone_near(track: Track, phones: list[list[float]], radius: float) -> bool:
 
 
 def close(a: Track, b: Track, threshold: float) -> bool:
+    return distance_ratio(a, b) <= threshold
+
+
+def distance_ratio(a: Track, b: Track) -> float:
     def center(t: Track) -> tuple[float, float]:
         x, y, r, b = t.box
         return (x + r) / 2, (y + b) / 2
 
     scale = max(1, (a.box[3] - a.box[1] + b.box[3] - b.box[1]) / 2)
-    return dist(center(a), center(b)) / scale <= threshold
+    return dist(center(a), center(b)) / scale
 
 
 @dataclass
@@ -95,6 +99,7 @@ class Rules:
         self.votes: dict[int, deque[bool]] = {}
         self.windows: dict[tuple[str, tuple[int, ...]], Window] = {}
         self.last: float | None = None
+        self.diagnostics: dict[int, dict[str, float | bool | None]] = {}
 
     def step(
         self,
@@ -117,6 +122,7 @@ class Rules:
         }
         hits = []
         still = {}
+        self.diagnostics = {}
 
         def update(
             activity: str,
@@ -139,7 +145,13 @@ class Rules:
         for track in tracks:
             key = track.key
             anchor = self.anchors.setdefault(key, track)
-            still[key] = motion_ratio(anchor, track) <= config["motion_ratio"]
+            motion = motion_ratio(anchor, track)
+            still[key] = motion <= config["motion_ratio"]
+            self.diagnostics[key] = {
+                "motion": motion if motion != float("inf") else None,
+                "phone_overlap": None,
+                "distance": None,
+            }
             if not still[key]:
                 self.anchors[key] = track
             update("inactivity", (key,), track, still[key], "inactivity_seconds")
@@ -152,7 +164,9 @@ class Rules:
             )
             if phones is not None:
                 votes = self.votes.setdefault(key, deque(maxlen=config["phone_m"]))
-                votes.append(phone_near(track, phones, config["phone_region_ratio"]))
+                overlaps = phone_near(track, phones, config["phone_region_ratio"])
+                self.diagnostics[key]["phone_overlap"] = overlaps
+                votes.append(overlaps)
                 update(
                     "phone_use",
                     (key,),
@@ -161,13 +175,18 @@ class Rules:
                     "phone_seconds",
                 )
         for a, b in combinations(sorted(tracks, key=lambda t: t.key), 2):
+            distance = distance_ratio(a, b)
+            for track in (a, b):
+                previous = self.diagnostics[track.key]["distance"]
+                if previous is None or distance < previous:
+                    self.diagnostics[track.key]["distance"] = distance
             update(
                 "extended_interaction",
                 (a.key, b.key),
                 a,
                 still[a.key]
                 and still[b.key]
-                and close(a, b, config["interaction_distance"]),
+                and distance <= config["interaction_distance"],
                 "interaction_seconds",
             )
         return hits

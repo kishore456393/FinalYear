@@ -34,6 +34,11 @@ def test_persistent_behavior_fires_once_and_missing_frames_reset() -> None:
     assert sorted(hits) == sorted(
         ["inactivity"] * 2 + ["resting"] * 2 + ["extended_interaction", "phone_use"]
     )
+    assert rules.diagnostics[1] == {
+        "motion": 0.0,
+        "phone_overlap": True,
+        "distance": 0.6875,
+    }
     assert not rules.step(20, [a, b], [], CONFIG, 1.5)
     assert not rules.step(21, [], [], CONFIG, 1.5)
     assert not rules.step(22, [a, b], [], CONFIG, 1.5)

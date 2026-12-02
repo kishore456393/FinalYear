@@ -2,6 +2,8 @@
 
 ## In progress
 
+- Live can show motion, phone overlap and nearest-track distance. Settings explains each threshold with an example.
+
 - Manager fixes add employee deletion and face match diagnostics. Apply migration 0008 before testing the employee directory. Live identity uses the best score from consistent samples.
 
 - P5 checkpoint, 2 December 2026. Steps 1 and 2 passed the GPU benchmark, dependency audits and local security checks. Step 3 resumes clip evaluation. See [security review and remaining risks](SECURITY.md#demo-security-review-2-december-2026).

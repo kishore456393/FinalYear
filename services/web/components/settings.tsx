@@ -5,6 +5,19 @@ import { api } from "../lib/api";
 import { Modal, Notice, Panel, Skeleton } from "./workspace-ui";
 
 type Values = Record<string, number>;
+const examples: Record<string, string> = {
+  inactivity_seconds: "How long someone must stay still. For example, 60 requires a full minute.",
+  resting_seconds: "How long someone must stay still with a resting posture. For example, 30 requires half a minute.",
+  phone_seconds: "How long phone evidence must persist. For example, 3 requires three seconds.",
+  interaction_seconds: "How long two people must stay close and still. For example, 90 requires a minute and a half.",
+  cooldown_seconds: "Minimum time before another alert of the same kind on the same track. For example, 20 sets a 20-second gap.",
+  motion_ratio: "Movement allowed before a person counts as moving. For example, 0.05 allows about 5% of the person's height.",
+  interaction_distance: "Maximum distance between person centers. For example, 1 allows one average body height.",
+  phone_region_ratio: "Extra margin around a detected phone box. For example, 0.12 adds 12% of the person's height when checking the hand or face.",
+  phone_k: "How many checks must detect a phone nearby. For example, 4 requires four positive checks.",
+  phone_m: "How many recent phone checks to consider. For example, 6 uses the last six checks.",
+  face_match_threshold: "Lowest face similarity that can count toward a match. For example, 0.35 rejects scores below 0.35.",
+};
 type Field = [
   key: string,
   label: string,
@@ -103,6 +116,7 @@ function ThresholdEditor({ values }: { values: Values }) {
                     setMessage("");
                   }}
                 />
+                <small>{examples[key]}</small>
               </label>
             ))}
           </div>

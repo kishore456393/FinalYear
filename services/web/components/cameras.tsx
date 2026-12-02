@@ -15,6 +15,7 @@ export type Camera = {
   latency_ms: number;
   gpu_memory_mb: number;
   matches: Record<string, {best_score: number | null; votes: number}>;
+  rules: Record<string, {motion: number | null; phone_overlap: boolean | null; distance: number | null}>;
 };
 export function useCameras() {
   return useQuery({
@@ -239,6 +240,7 @@ export function Cameras() {
 }
 
 export function Feed({ camera, debug = false }: { camera: Camera; debug?: boolean }) {
+  const [showRules, setShowRules] = useState(false);
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
@@ -289,6 +291,7 @@ export function Feed({ camera, debug = false }: { camera: Camera; debug?: boolea
           {error} <button onClick={() => retry(attempt + 1)}>Retry</button>
         </Notice>
       ) : url ? (
+        <div style={{ position: "relative" }}>
         <img
           src={url}
           alt={"Live activity tracking at " + camera.name}
@@ -297,6 +300,16 @@ export function Feed({ camera, debug = false }: { camera: Camera; debug?: boolea
             setUrl("");
           }}
         />
+        {debug && showRules && (
+          <div style={{ position: "absolute", bottom: 8, left: 8, background: "rgba(0,0,0,.82)", color: "white", padding: 8, fontSize: 12 }}>
+            {Object.entries(camera.rules ?? {}).map(([id, rule]) => (
+              <div key={id}>
+                Track {id} · Motion {rule.motion?.toFixed(3) ?? "—"} · Phone {rule.phone_overlap == null ? "—" : rule.phone_overlap ? "overlap" : "no overlap"} · Nearest {rule.distance?.toFixed(2) ?? "—"}
+              </div>
+            ))}
+          </div>
+        )}
+        </div>
       ) : (
         <Skeleton />
       )}
@@ -312,6 +325,7 @@ export function Feed({ camera, debug = false }: { camera: Camera; debug?: boolea
           )}
         </details>
       )}
+      {debug && <label><input type="checkbox" checked={showRules} onChange={(e) => setShowRules(e.target.checked)} /> Show rule test overlay</label>}
     </div>
   );
 }

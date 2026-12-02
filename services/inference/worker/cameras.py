@@ -20,6 +20,7 @@ class Metrics:
     frames: int = 0
     reconnects: int = 0
     matches: dict[int, dict[str, float | int | None]] = field(default_factory=dict)
+    rules: dict[int, dict[str, float | bool | None]] = field(default_factory=dict)
 
 
 class CameraWorker:
@@ -115,6 +116,7 @@ class CameraWorker:
                 self.metrics.status = "online"
                 self.metrics.frames += 1
                 self.metrics.tracks = len(tracks)
+                self.metrics.rules = session.rules.diagnostics
                 self.metrics.matches = {
                     key: {"best_score": state.best_score, "votes": state.votes}
                     for key, state in session.ids.tracks.items()
