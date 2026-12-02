@@ -1,6 +1,7 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { activityProfiles, selectedProfile } from "../lib/activity-profiles";
 import { api } from "../lib/api";
 import { Modal, Notice, Panel, Skeleton } from "./workspace-ui";
 
@@ -98,6 +99,25 @@ function ThresholdEditor({ values }: { values: Values }) {
   }
   return (
     <form className="stack" onSubmit={save}>
+      <Panel title="Activity profile">
+        <label className="field">
+          Timing preset
+          <select value={selectedProfile(draft)} onChange={(e) => {
+            const name = e.target.value;
+            if (name === "demo" || name === "shift") {
+              setDraft({ ...draft, ...activityProfiles[name] });
+              setMessage("");
+            }
+          }}>
+            <option value="demo">Demo</option>
+            <option value="shift">Shift</option>
+            <option value="custom" disabled>Custom windows</option>
+          </select>
+          <small>Demo uses 10 seconds of inactivity and 8 seconds of rest for short recordings.
+            Shift uses 60 seconds of inactivity and 30 seconds of rest for a working day.
+            Both require 3 seconds of phone evidence. Save thresholds to apply your selection.</small>
+        </label>
+      </Panel>
       {groups.map((group) => (
         <Panel key={group.title} title={group.title}>
           <div className="settings-fields">
