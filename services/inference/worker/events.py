@@ -3,7 +3,6 @@ import struct
 from datetime import UTC, datetime, timedelta
 from queue import Empty, Full, Queue
 from threading import Event, Thread
-from time import monotonic
 from uuid import UUID, uuid4
 
 import httpx
@@ -133,7 +132,7 @@ class Session:
                         state.observe(key, score, self.config.identity_votes)
                 except (ValueError, RuntimeError, OSError):
                     state.observe(None, 0, self.config.identity_votes)
-                state.next_sample = monotonic() + (
+                state.next_sample = now + (
                     self.config.recheck_seconds
                     if state.employee
                     else self.config.sample_seconds
