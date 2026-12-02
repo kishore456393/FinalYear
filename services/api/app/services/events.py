@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.workspace import audit, cipher
+from app.core.workspace import audit
 from app.models import (
     ActivityEvent,
     Camera,
@@ -22,12 +22,18 @@ from app.models import (
 )
 from app.repositories.cameras import get_camera
 from app.repositories.events import event, listing, thresholds
-from app.schemas.events import EventInput, EventView, Review
+from app.schemas.events import (
+    EncryptedTemplate,
+    EventInput,
+    EventView,
+    Review,
+    TemplateFeed,
+)
 from app.services.auth import ManagerIdentity
 from app.services.employees import eligible
 
 
-async def template_feed(db: AsyncSession, org: UUID, c: Settings) -> dict:
+async def template_feed(db: AsyncSession, org: UUID) -> TemplateFeed:
     stmt = (
         select(FaceEmbedding, Employee.name)
         .join(
@@ -47,21 +53,17 @@ async def template_feed(db: AsyncSession, org: UUID, c: Settings) -> dict:
             .exists(),
         )
     )
-    templates = []
-    for face, name in await db.execute(stmt):
-        raw = cipher(c).decrypt(face.ciphertext)
-        templates.append(
-            {
-                "employee_id": face.employee_id,
-                "name": name,
-                "embedding": struct.unpack("<512f", raw),
-            }
+    templates = [
+        EncryptedTemplate(
+            employee_id=face.employee_id,
+            name=name,
+            ciphertext=face.ciphertext.decode("ascii"),
         )
-    return {
-        "org_id": org,
-        "templates": templates,
-        "thresholds": await thresholds(db, org),
-    }
+        for face, name in await db.execute(stmt)
+    ]
+    return TemplateFeed(
+        org_id=org, templates=templates, thresholds=await thresholds(db, org)
+    )
 
 
 def write_snapshot(path: Path, data: bytes) -> None:

@@ -99,8 +99,11 @@ class CameraWorker:
             tracks, phones = detector.detect(frame)
             names, hits = session.analyze(start, frame, tracks, phones)
             output = jpeg(annotate(frame, tracks, names))
-            for hit in hits:
-                self.publisher.offer(session.event(self.key, hit), output)
+            if hits:
+                # The manager can correct or withdraw a database identity later.
+                snapshot = jpeg(annotate(frame, tracks, None))
+                for hit in hits:
+                    self.publisher.offer(session.event(self.key, hit), snapshot)
             elapsed = monotonic() - start
             with self.changed:
                 self.latest = output

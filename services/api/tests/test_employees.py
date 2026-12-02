@@ -37,6 +37,14 @@ def test_directory_enrollment_withdrawal_and_isolation(
     path = f"/employees/{key}/enroll/front"
     response = client.post(path, content=b"synthetic test input", headers=image_headers)
     assert response.json() == {"pose": "front", "quality": 0.9}
+    worker_headers = {
+        "X-Service-Token": client.app.state.config.api_service_token.get_secret_value()
+    }
+    feed = client.get("/internal/embeddings", headers=worker_headers)
+    template = feed.json()["templates"][0]
+    assert set(template) == {"employee_id", "name", "ciphertext"}
+    assert template["employee_id"] == key
+    assert feed.headers["cache-control"] == "private, no-store"
     assert client.get("/employees").json()[0]["poses"] == ["front"]
     update = {**DATA, "is_active": True, "consent": False}
     client.app.dependency_overrides[manager_guard] = lambda: other
@@ -45,6 +53,10 @@ def test_directory_enrollment_withdrawal_and_isolation(
     assert client.post(path, content=b"x", headers=image_headers).status_code == 404
     client.app.dependency_overrides[manager_guard] = lambda: first
     assert client.patch(f"/employees/{key}", json=update).json()["poses"] == []
+    assert (
+        client.get("/internal/embeddings", headers=worker_headers).json()["templates"]
+        == []
+    )
     assert client.post(path, content=b"x", headers=image_headers).status_code == 409
     assert client.post("/employees/identify", content=b"x").status_code == 415
     del client.app.dependency_overrides[manager_guard]

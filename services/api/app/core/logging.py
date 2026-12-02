@@ -36,6 +36,7 @@ def record_response(
     request_id = request.state.request_id
     duration_ms = (perf_counter() - request.state.started_at) * 1000
     response.headers["X-Request-ID"] = request_id
+    response.headers.setdefault("Cache-Control", "private, no-store")
     logger.log(
         logging.ERROR if response.status_code >= 500 else logging.INFO,
         json.dumps(

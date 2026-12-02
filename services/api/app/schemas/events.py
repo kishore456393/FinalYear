@@ -29,6 +29,18 @@ class Thresholds(BaseModel):
         return self
 
 
+class EncryptedTemplate(BaseModel):
+    employee_id: UUID
+    name: str
+    ciphertext: str
+
+
+class TemplateFeed(BaseModel):
+    org_id: UUID
+    templates: list[EncryptedTemplate]
+    thresholds: Thresholds
+
+
 class EventInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     event_id: UUID

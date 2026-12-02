@@ -19,6 +19,7 @@ class InvalidCredentials(Exception):
 class ManagerIdentity:
     id: UUID
     org_id: UUID
+    session_id: UUID | None = None
 
 
 def normalize_email(email: str) -> str:

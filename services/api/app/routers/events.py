@@ -12,7 +12,7 @@ from app.models import RuleSettings
 from app.repositories.events import event, listing, thresholds
 from app.repositories.setup import saved_org_id
 from app.schemas.cameras import MediaGrant
-from app.schemas.events import EventInput, EventView, Review, Thresholds
+from app.schemas.events import EventInput, EventView, Review, TemplateFeed, Thresholds
 from app.services.events import ingest, review, seed, template_feed
 from app.services.media import issue, verify
 
@@ -48,8 +48,8 @@ WorkerOrg = Annotated[UUID, Depends(service_org)]
 
 
 @router.get("/internal/embeddings")
-async def embeddings(db: Database, c: Config, org: WorkerOrg) -> dict:
-    return await template_feed(db, org, c)
+async def embeddings(db: Database, org: WorkerOrg) -> TemplateFeed:
+    return await template_feed(db, org)
 
 
 @router.post("/internal/events")

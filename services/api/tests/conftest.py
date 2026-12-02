@@ -21,7 +21,7 @@ from app.services.auth import ManagerIdentity
 def workspace(
     tmp_path: Path,
 ) -> Iterator[tuple[TestClient, ManagerIdentity, ManagerIdentity]]:
-    first, second = [ManagerIdentity(uuid4(), uuid4()) for _ in range(2)]
+    first, second = [ManagerIdentity(uuid4(), uuid4(), uuid4()) for _ in range(2)]
     config = Settings(
         evidence_dir=tmp_path,
         database_url="postgresql+asyncpg://test@localhost/test",

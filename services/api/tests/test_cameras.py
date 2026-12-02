@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from fastapi.testclient import TestClient
 
 from app.core.workspace import manager_guard
@@ -7,7 +9,7 @@ from app.services.auth import ManagerIdentity
 def test_camera_validation_masking_and_media_scope(
     workspace: tuple[TestClient, ManagerIdentity, ManagerIdentity],
 ) -> None:
-    client, _, other = workspace
+    client, manager, other = workspace
     secret = "sample-private-segment"
     data = {
         "name": "Door",
@@ -24,6 +26,10 @@ def test_camera_validation_masking_and_media_scope(
     )
     grant = client.post(f"/cameras/{key}/live-url").json()["url"].removeprefix("/api")
     assert client.get(grant + "invalid").status_code == 403
+    client.app.dependency_overrides[manager_guard] = lambda: ManagerIdentity(
+        id=manager.id, org_id=manager.org_id, session_id=uuid4()
+    )
+    assert client.get(grant).status_code == 403
     client.app.dependency_overrides[manager_guard] = lambda: other
     assert client.get("/cameras").json() == []
     assert client.post(f"/cameras/{key}/start").status_code == 404

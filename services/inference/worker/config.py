@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     )
     inference_service_token: SecretStr = Field(min_length=32)
     api_service_token: SecretStr = Field(min_length=32)
+    embedding_encryption_key: SecretStr | None = None
     api_url: str = "http://127.0.0.1:8000"
     model_dir: Path = ROOT / "data"
     pose_weights: str = "yolo11n-pose.pt"

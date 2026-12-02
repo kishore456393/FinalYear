@@ -171,7 +171,9 @@ class SessionService:
             _, role, _ = await self.lookup(database, identity, lock=False)
         if role != required_role:
             raise WrongRole
-        return ManagerIdentity(id=identity.user_id, org_id=identity.org_id)
+        return ManagerIdentity(
+            id=identity.user_id, org_id=identity.org_id, session_id=identity.session_id
+        )
 
     async def rotate(self, token: str | None) -> SessionTokens:
         identity = self.decode(token, "refresh")

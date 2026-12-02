@@ -1,4 +1,5 @@
 import json
+import struct
 from datetime import UTC, datetime, timedelta
 from queue import Empty, Full, Queue
 from threading import Event, Thread
@@ -6,6 +7,7 @@ from time import monotonic
 from uuid import UUID, uuid4
 
 import httpx
+from cryptography.fernet import Fernet, InvalidToken
 
 from .config import Settings
 from .identity import Identity, TrackIdentities, match
@@ -26,6 +28,18 @@ def fetch_feed(config: Settings, org: UUID) -> dict:
         data = response.json()
         if data["org_id"] != str(org):
             raise ValueError("Organization mismatch.")
+        templates = data["templates"]
+        if templates:
+            if not config.embedding_encryption_key:
+                raise ValueError("Template key unavailable.")
+            codec = Fernet(config.embedding_encryption_key.get_secret_value())
+            try:
+                for item in templates:
+                    item["embedding"] = struct.unpack(
+                        "<512f", codec.decrypt(item.pop("ciphertext"))
+                    )
+            except (InvalidToken, KeyError, TypeError, struct.error) as exc:
+                raise ValueError("Invalid encrypted template.") from exc
         return data
 
 

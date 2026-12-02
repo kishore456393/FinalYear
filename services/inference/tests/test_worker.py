@@ -4,10 +4,46 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 import cv2
+import httpx
 import numpy as np
+import pytest
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from worker.config import Settings
+from worker.events import fetch_feed
 from worker.main import create_app
+
+
+def test_worker_reads_encrypted_templates_only_for_its_org(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    org = uuid4()
+    key = Fernet.generate_key()
+    config = Settings(
+        inference_service_token=token_urlsafe(32),
+        api_service_token=token_urlsafe(32),
+        embedding_encryption_key=key.decode(),
+    )
+    vector = (0.125,) * 512
+    encrypted = Fernet(key).encrypt(struct.pack("<512f", *vector)).decode()
+    body = {
+        "org_id": str(org),
+        "templates": [{"ciphertext": encrypted}],
+        "thresholds": {},
+    }
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json=body))
+    client = httpx.Client
+    monkeypatch.setattr(
+        httpx, "Client", lambda **kwargs: client(transport=transport, **kwargs)
+    )
+    assert fetch_feed(config, org)["templates"] == [{"embedding": vector}]
+    with pytest.raises(ValueError, match="Organization mismatch"):
+        fetch_feed(config, uuid4())
+    body["templates"][0]["ciphertext"] = (
+        Fernet(Fernet.generate_key()).encrypt(b"fixture").decode()
+    )
+    with pytest.raises(ValueError, match="Invalid encrypted template"):
+        fetch_feed(config, org)
 
 
 def test_private_endpoints_and_file_preview() -> None:
@@ -49,3 +85,6 @@ def test_private_endpoints_and_file_preview() -> None:
         assert bad.status_code == 422 and "fake-private-source" not in bad.text
         assert client.post("/embed", content=b"invalid image").status_code == 422
         assert client.get("/metrics").json() == {"cameras": {}}
+
+
+import struct
