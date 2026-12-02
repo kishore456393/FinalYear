@@ -87,9 +87,11 @@ async def remove_employee(
     db: AsyncSession, manager: ManagerIdentity, key: UUID
 ) -> None:
     row = await employee(db, manager.org_id, key, lock=True)
-    row.is_active = False
-    row.deleted_at = datetime.now(UTC)
-    await withdraw(db, row, row.deleted_at)
+    await withdraw(db, row, datetime.now(UTC))
+    await db.execute(
+        delete(Consent).where(Consent.org_id == row.org_id, Consent.employee_id == key)
+    )
+    await db.delete(row)
     audit(db, manager, "employee.delete", row.id)
 
 

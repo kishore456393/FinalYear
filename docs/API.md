@@ -6,7 +6,7 @@
 
 Managers can delete one report event with `DELETE /events/{id}`. A successful request returns 204, audits the deletion and invalidates access through previously issued snapshot links.
 
-In the demo, managers can edit employees with `PATCH /employees/{id}` and delete them with `DELETE /employees/{id}`. Delete returns 204, withdraws consent, removes face templates, clears event identity links and hides the employee from the directory. Both routes enforce organization scope and browser write checks.
+In the demo, managers can edit employees with `PATCH /employees/{id}` and delete them with `DELETE /employees/{id}`. Delete returns 204, removes the employee, consent history and face templates, and clears employee references on events so reports show Unidentified. Both routes enforce organization scope and browser write checks.
 
 First-run setup uses `GET /auth/setup` to indicate availability and `POST /auth/setup` to create the first demo manager. Setup requires a configured setup token, browser origin and CSRF checks, and is rate limited. It returns 404 once permanently closed. The token and password are accepted only in the request body and are never returned or logged.
 

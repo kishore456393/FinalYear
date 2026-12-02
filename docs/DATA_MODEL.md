@@ -65,4 +65,4 @@ CREATE TABLE audit_log (id bigserial PRIMARY KEY, org_id uuid NOT NULL REFERENCE
 
 Report deletion records `events.deleted_at` so a retried ingest cannot recreate the event. The event and its snapshot are inaccessible through the manager API after deletion. The private file stays subject to evidence retention.
 
-The demo records deletion in `employees.deleted_at` and retains the row to preserve withdrawn consent records. Deleted employees are excluded from the directory and cannot be edited or enrolled. Deletion clears event identity links and removes face templates.
+Employee deletion clears event identity links and deletes the employee, consent records and face templates. Events and their snapshots are retained because snapshots do not record all people shown. Existing rows marked with `employees.deleted_at` still reserve their codes within their organization.

@@ -52,6 +52,8 @@ def test_directory_enrollment_withdrawal_and_isolation(
     update = {**DATA, "is_active": True, "consent": False}
     client.app.dependency_overrides[manager_guard] = lambda: other
     assert client.get("/employees").json() == []
+    other_employee = client.post("/employees", json=DATA)
+    assert other_employee.status_code == 201
     assert client.patch(f"/employees/{key}", json=update).status_code == 404
     assert client.delete(f"/employees/{key}").status_code == 404
     assert client.post(path, content=b"x", headers=image_headers).status_code == 404
@@ -72,6 +74,11 @@ def test_directory_enrollment_withdrawal_and_isolation(
         == []
     )
     assert client.patch(f"/employees/{key}", json=renamed).status_code == 404
+    replacement = client.post("/employees", json=DATA)
+    assert replacement.status_code == 201
+    assert replacement.json()["id"] != key
+    client.app.dependency_overrides[manager_guard] = lambda: other
+    assert client.get("/employees").json()[0]["id"] == other_employee.json()["id"]
     del client.app.dependency_overrides[manager_guard]
     assert client.get("/employees").status_code == 401
     assert client.post("/employees", json=DATA).status_code == 403

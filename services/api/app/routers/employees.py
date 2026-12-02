@@ -42,8 +42,15 @@ async def update(
 
 
 @router.delete("/{key}", status_code=204)
-async def remove(key: UUID, db: Database, manager: Manager) -> None:
+async def remove(
+    key: UUID,
+    db: Database,
+    manager: Manager,
+    config: Config,
+    background: BackgroundTasks,
+) -> None:
     await remove_employee(db, manager, key)
+    background.add_task(refresh_worker_templates, config, manager.org_id)
 
 
 @router.post("/{key}/enroll/{pose}")
