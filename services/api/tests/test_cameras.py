@@ -1,8 +1,14 @@
-from uuid import uuid4
+import asyncio
+from unittest.mock import AsyncMock
+from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
+from pytest import MonkeyPatch
+from sqlalchemy import select
+from starlette.responses import StreamingResponse
 
 from app.core.workspace import manager_guard
+from app.models import AuditLog
 from app.services.auth import ManagerIdentity
 
 
@@ -39,3 +45,51 @@ def test_camera_validation_masking_and_media_scope(
     del client.app.dependency_overrides[manager_guard]
     assert client.get(grant).status_code == 401
     assert client.get("/cameras").status_code == 401
+
+
+def test_media_views_are_audited_per_request(
+    workspace: tuple[TestClient, ManagerIdentity, ManagerIdentity],
+    monkeypatch: MonkeyPatch,
+) -> None:
+    client, manager, other = workspace
+    monkeypatch.setattr(
+        "app.routers.cameras.live",
+        AsyncMock(
+            side_effect=lambda *_: StreamingResponse(iter([b"synthetic stream"]))
+        ),
+    )
+    assert client.post("/settings/demo-data").status_code == 200
+    event = client.get("/events").json()[0]
+    camera_id, event_id = event["camera_id"], event["event_id"]
+    paths = [
+        (f"/cameras/{camera_id}/live-url", "media.view.live", camera_id),
+        (f"/events/{event_id}/evidence-url", "media.view.snapshot", event_id),
+    ]
+    for path, _, _ in paths:
+        grant = client.post(path).json()["url"].removeprefix("/api")
+        assert client.get(grant).status_code == 200
+        assert client.get(grant).status_code == 200
+        client.app.dependency_overrides[manager_guard] = lambda: other
+        assert client.get(grant).status_code == 404
+        del client.app.dependency_overrides[manager_guard]
+        assert client.get(grant).status_code == 401
+        client.app.dependency_overrides[manager_guard] = lambda: manager
+
+    async def read_audit() -> list[AuditLog]:
+        async with client.app.state.database_sessions() as db:
+            query = select(AuditLog).where(
+                AuditLog.org_id.in_([manager.org_id, other.org_id]),
+                AuditLog.action.in_([item[1] for item in paths]),
+            )
+            return list(await db.scalars(query))
+
+    records = asyncio.run(read_audit())
+    assert len(records) == 4
+    for _, action, key in paths:
+        entries = [record for record in records if record.action == action]
+        assert len(entries) == 2
+        for record in entries:
+            assert record.org_id == manager.org_id
+            assert record.user_id == manager.id
+            assert record.target_id == UUID(key)
+            assert record.at is not None
