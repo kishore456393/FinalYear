@@ -61,3 +61,7 @@ CREATE TABLE audit_log (id bigserial PRIMARY KEY, org_id uuid NOT NULL REFERENCE
 - Only a redacted object in the event's organization can be marked ready. Keep the object IDs needed for privacy cleanup in a restricted, durable record until cleanup and applicable backups expire. Clear links and remove objects and pending uploads under [Privacy and consent](PRIVACY.md).
 - Use `new`, `confirmed`, and `rejected` for review status. Display a new extended-interaction alert as “Needs review”.
 - Audit targets can refer to several resource types. Validate the target's organization when writing the record. Record each signed media URL's expiry and omit the URL itself.
+# Demo employee deletion
+
+The demo records deletion in `employees.deleted_at` and retains the row to preserve withdrawn consent records. Deleted employees are excluded from the directory and cannot be edited or enrolled. Deletion clears event identity links and removes face templates.
+

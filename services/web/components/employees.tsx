@@ -13,7 +13,7 @@ function Editor({
 }: {
   row?: Employee;
   close: () => void;
-  saved: () => void;
+  saved: (message: string) => void;
 }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -39,9 +39,23 @@ function Editor({
         method: row ? "PATCH" : "POST",
         body: JSON.stringify(row ? data : create),
       });
-      saved();
+      saved("Employee saved.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save employee.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function remove() {
+    if (!row || !window.confirm("Delete this employee and their face templates?"))
+      return;
+    setBusy(true);
+    setError("");
+    try {
+      await api("employees/" + row.id, { method: "DELETE" });
+      saved("Employee deleted.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not delete employee.");
     } finally {
       setBusy(false);
     }
@@ -91,6 +105,11 @@ function Editor({
         <button className="action" disabled={busy}>
           {busy ? "Saving…" : confirm ? "Confirm change" : "Save employee"}
         </button>
+        {row && (
+          <button type="button" className="action quiet" disabled={busy} onClick={remove}>
+            Delete employee
+          </button>
+        )}
       </form>
     </Modal>
   );
@@ -191,9 +210,9 @@ export function Employees() {
         <Editor
           row={row}
           close={() => setDialog(undefined)}
-          saved={() => {
+          saved={(message) => {
             setDialog(undefined);
-            setNotice("Employee saved.");
+            setNotice(message);
             void list.refetch();
           }}
         />

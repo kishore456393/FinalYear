@@ -55,22 +55,42 @@ async def save_employee(
                 )
             )
     elif consent is not None:
-        consent.withdrawn_at = now
-        await db.execute(
-            update(ActivityEvent)
-            .where(
-                ActivityEvent.org_id == row.org_id, ActivityEvent.employee_id == row.id
-            )
-            .values(employee_id=None, identity_confidence=None)
-        )
-        await db.execute(
-            delete(FaceEmbedding).where(
-                FaceEmbedding.org_id == row.org_id, FaceEmbedding.employee_id == row.id
-            )
-        )
+        await withdraw(db, row, now)
     audit(db, manager, "employee.update" if key else "employee.create", row.id)
     await db.flush()
     return (await directory(db, row.org_id, row.id))[0]
+
+
+async def withdraw(db: AsyncSession, row: Employee, now: datetime) -> None:
+    await db.execute(
+        update(Consent)
+        .where(
+            Consent.org_id == row.org_id,
+            Consent.employee_id == row.id,
+            Consent.withdrawn_at.is_(None),
+        )
+        .values(withdrawn_at=now)
+    )
+    await db.execute(
+        update(ActivityEvent)
+        .where(ActivityEvent.org_id == row.org_id, ActivityEvent.employee_id == row.id)
+        .values(employee_id=None, identity_confidence=None)
+    )
+    await db.execute(
+        delete(FaceEmbedding).where(
+            FaceEmbedding.org_id == row.org_id, FaceEmbedding.employee_id == row.id
+        )
+    )
+
+
+async def remove_employee(
+    db: AsyncSession, manager: ManagerIdentity, key: UUID
+) -> None:
+    row = await employee(db, manager.org_id, key, lock=True)
+    row.is_active = False
+    row.deleted_at = datetime.now(UTC)
+    await withdraw(db, row, row.deleted_at)
+    audit(db, manager, "employee.delete", row.id)
 
 
 async def eligible(

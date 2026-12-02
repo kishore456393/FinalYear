@@ -12,7 +12,7 @@ from app.schemas.employees import (
     IdentityResult,
     Pose,
 )
-from app.services.employees import enroll, identify, save_employee
+from app.services.employees import enroll, identify, remove_employee, save_employee
 
 router = APIRouter(prefix="/employees")
 
@@ -33,6 +33,11 @@ async def update(
     key: UUID, data: EmployeeUpdate, db: Database, manager: Manager
 ) -> EmployeeView:
     return await save_employee(db, manager, data, key)
+
+
+@router.delete("/{key}", status_code=204)
+async def remove(key: UUID, db: Database, manager: Manager) -> None:
+    await remove_employee(db, manager, key)
 
 
 @router.post("/{key}/enroll/{pose}")

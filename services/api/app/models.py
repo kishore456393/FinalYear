@@ -105,6 +105,7 @@ class Employee(Base):
     name: Mapped[str]
     department: Mapped[str]
     is_active: Mapped[bool] = mapped_column(default=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Consent(Base):

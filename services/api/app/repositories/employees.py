@@ -11,7 +11,9 @@ from app.schemas.employees import EmployeeView
 async def employee(
     db: AsyncSession, org: UUID, key: UUID, *, lock: bool = False
 ) -> Employee:
-    query = select(Employee).where(Employee.org_id == org, Employee.id == key)
+    query = select(Employee).where(
+        Employee.org_id == org, Employee.id == key, Employee.deleted_at.is_(None)
+    )
     row = await db.scalar(query.with_for_update() if lock else query)
     if row is None:
         raise HTTPException(404, "Employee not found.")
@@ -33,7 +35,7 @@ async def directory(
 ) -> list[EmployeeView]:
     query = (
         select(Employee)
-        .where(Employee.org_id == org)
+        .where(Employee.org_id == org, Employee.deleted_at.is_(None))
         .order_by(Employee.name, Employee.id)
     )
     consents = select(Consent.employee_id).where(
