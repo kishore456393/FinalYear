@@ -52,14 +52,7 @@ services:
     depends_on: [postgres, redis]
     ports: ["127.0.0.1:8000:8000"]
     networks: [backend, public]
-  inference:
-    profiles: [full]
-    build: ./services/inference
-    depends_on: [redis]
-    networks: [backend]
-    # GPU: add `deploy.resources.reservations.devices` (nvidia) when using a GPU
   web:
-    profiles: [full]
     build: ./services/web
     environment:
       API_ORIGIN: http://api:8000
