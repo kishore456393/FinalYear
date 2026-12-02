@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: {node-version: 20}
+        with: {node-version: 22}
       - run: |
           if [ -f services/web/package.json ]; then cd services/web && npm ci && npm run lint --if-present && npm run build && npm audit --audit-level=high; fi
   secrets:
