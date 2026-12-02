@@ -68,15 +68,6 @@ def open_source(spec: Source, config: Settings) -> cv2.VideoCapture:
     )
 
 
-def preview(frame: Frame) -> Frame:
-    height, width = frame.shape[:2]
-    # Never put recognizable faces into live frames or stored snapshots.
-    tiles = cv2.resize(
-        frame, (24, max(1, round(24 * height / width))), interpolation=cv2.INTER_AREA
-    )
-    return cv2.resize(tiles, (width, height), interpolation=cv2.INTER_NEAREST)
-
-
 def jpeg(frame: Frame) -> bytes:
     ok, encoded = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
     if not ok:
@@ -185,7 +176,7 @@ class Detector:
 
 
 def annotate(frame: Frame, tracks: list[Track], names: dict[int, str] | None) -> Frame:
-    output = preview(frame)
+    output = frame.copy()
     for track in tracks:
         x, y, r, b = track.box
         cv2.rectangle(output, (x, y), (r, b), (124, 220, 175), 2)

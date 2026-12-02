@@ -15,7 +15,7 @@ from .cameras import Cameras
 from .config import ROOT, Settings
 from .events import Publisher, fetch_feed
 from .identity import match
-from .vision import Faces, Source, decode_image, jpeg, open_source, preview
+from .vision import Faces, Source, decode_image, jpeg, open_source
 
 
 class Start(Source):
@@ -120,7 +120,7 @@ def create_app(config: Settings | None = None) -> FastAPI:
             ok, frame = cap.read()
             if not ok:
                 raise HTTPException(422, "Source unavailable.")
-            return Response(jpeg(preview(frame)), media_type="image/jpeg")
+            return Response(jpeg(frame), media_type="image/jpeg")
         finally:
             cap.release()
 

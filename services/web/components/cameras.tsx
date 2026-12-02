@@ -145,7 +145,7 @@ function CameraEditor({
           <img
             className="capture-video"
             src={image}
-            alt="Privacy-filtered preview from the camera"
+            alt="Camera source preview"
           />
         )}
         {error && <Notice error>{error}</Notice>}
