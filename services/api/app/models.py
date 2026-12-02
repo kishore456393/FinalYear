@@ -181,6 +181,7 @@ class ActivityEvent(Base):
     confidence: Mapped[float]
     status: Mapped[str] = mapped_column(default="new")
     snapshot_key: Mapped[str]
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     synthetic: Mapped[bool] = mapped_column(default=False)
 
 

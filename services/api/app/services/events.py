@@ -138,6 +138,12 @@ async def review(
     return (await listing(db, m.org_id, key))[0]
 
 
+async def remove_event(db: AsyncSession, manager: ManagerIdentity, key: UUID) -> None:
+    row = await event(db, manager.org_id, key, True)
+    row.deleted_at = datetime.now(UTC)
+    audit(db, manager, "event.delete", key)
+
+
 def synthetic_snapshot(index: int) -> bytes:
     width, height = 320, 180
 

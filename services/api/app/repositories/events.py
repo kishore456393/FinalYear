@@ -15,7 +15,9 @@ async def thresholds(db: AsyncSession, org: UUID) -> Thresholds:
 
 
 async def event(db: AsyncSession, org: UUID, key: UUID, lock: bool = False) -> Event:
-    q = select(Event).where(Event.org_id == org, Event.event_id == key)
+    q = select(Event).where(
+        Event.org_id == org, Event.event_id == key, Event.deleted_at.is_(None)
+    )
     row = await db.scalar(q.with_for_update() if lock else q)
     if not row:
         raise HTTPException(404, "Event not found.")
@@ -32,7 +34,7 @@ async def listing(
             Employee,
             and_(Employee.org_id == Event.org_id, Employee.id == Event.employee_id),
         )
-        .where(Event.org_id == org)
+        .where(Event.org_id == org, Event.deleted_at.is_(None))
     )
     if key:
         q = q.where(Event.event_id == key)

@@ -13,7 +13,7 @@ from app.repositories.events import event, listing, thresholds
 from app.repositories.setup import saved_org_id
 from app.schemas.cameras import MediaGrant
 from app.schemas.events import EventInput, EventView, Review, TemplateFeed, Thresholds
-from app.services.events import ingest, review, seed, template_feed
+from app.services.events import ingest, remove_event, review, seed, template_feed
 from app.services.media import issue, verify
 
 router = APIRouter()
@@ -83,6 +83,11 @@ async def events(db: Database, m: Manager) -> list[EventView]:
 @router.patch("/events/{key}")
 async def update(key: UUID, data: Review, db: Database, m: Manager) -> EventView:
     return await review(db, m, key, data)
+
+
+@router.delete("/events/{key}", status_code=204)
+async def remove(key: UUID, db: Database, m: Manager) -> None:
+    await remove_event(db, m, key)
 
 
 @router.post("/events/{key}/evidence-url")

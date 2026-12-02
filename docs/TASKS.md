@@ -2,6 +2,8 @@
 
 ## In progress
 
+- Reports show signed snapshot thumbnails and support audited deletion of individual events. Apply migration 0009 before testing report deletion.
+
 - Live can show motion, phone overlap and nearest-track distance. Settings explains each threshold with an example.
 
 - Manager fixes add employee deletion and face match diagnostics. Apply migration 0008 before testing the employee directory. Live identity uses the best score from consistent samples.
