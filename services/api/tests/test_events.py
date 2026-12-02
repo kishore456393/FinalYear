@@ -76,7 +76,7 @@ def test_ingest_retry_review_evidence_and_org(
     assert client.get("/events").json() == []
     assert client.post(path + "/evidence-url").status_code == 404
     assert client.patch(path, json={"status": "rejected"}).status_code == 404
-    assert client.get(grant).status_code == 403
+    assert client.get(grant).status_code == 404
     assert client.delete(path).status_code == 404
     client.app.dependency_overrides[manager_guard] = lambda: first
     assert client.delete(path).status_code == 204

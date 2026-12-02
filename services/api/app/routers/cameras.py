@@ -68,6 +68,8 @@ async def change(
 async def stream(
     key: UUID, ticket: str, m: Manager, db: Database, c: Config
 ) -> StreamingResponse:
-    expires = verify(m, c, "live", key, ticket)
     await get_camera(db, m.org_id, key)
-    return await live(c, key, expires)
+    expires = verify(m, c, "live", key, ticket)
+    response = await live(c, key, expires)
+    audit(db, m, "media.view.live", key)
+    return response

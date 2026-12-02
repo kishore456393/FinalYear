@@ -100,11 +100,12 @@ async def evidence(key: UUID, db: Database, m: Manager, c: Config) -> MediaGrant
 async def snapshot(
     key: UUID, ticket: str, db: Database, m: Manager, c: Config
 ) -> FileResponse:
-    verify(m, c, "snapshot", key, ticket)
     row = await event(db, m.org_id, key)
+    verify(m, c, "snapshot", key, ticket)
     path = c.evidence_dir / row.snapshot_key
     if not path.is_file():
         raise HTTPException(404, "Snapshot unavailable.")
+    audit(db, m, "media.view.snapshot", key)
     return FileResponse(
         path,
         media_type="image/png" if row.synthetic else "image/jpeg",

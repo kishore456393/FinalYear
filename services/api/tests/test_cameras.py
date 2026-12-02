@@ -35,7 +35,7 @@ def test_camera_validation_masking_and_media_scope(
     assert client.post(f"/cameras/{key}/start").status_code == 404
     assert client.patch(f"/cameras/{key}", json=data).status_code == 404
     assert client.post(f"/cameras/{key}/live-url").status_code == 404
-    assert client.get(grant).status_code == 403
+    assert client.get(grant).status_code == 404
     del client.app.dependency_overrides[manager_guard]
     assert client.get(grant).status_code == 401
     assert client.get("/cameras").status_code == 401
