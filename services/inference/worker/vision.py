@@ -143,9 +143,11 @@ class Detector:
         )
         self.pose = YOLO(str(config.model_dir / config.pose_weights))
         self.phone = YOLO(str(config.model_dir / config.phone_weights))
-        self.index = 0
+        self.next_phone_check = 0.0
 
-    def detect(self, frame: Frame) -> tuple[list[Track], list[list[float]] | None]:
+    def detect(
+        self, frame: Frame, timestamp: float
+    ) -> tuple[list[Track], list[list[float]] | None]:
         kwargs = {
             "imgsz": self.config.image_size,
             "device": self.device,
@@ -169,9 +171,10 @@ class Detector:
                 ]
                 tracks.append(Track(key, tuple(box), visible, score))
         phones = None
-        if self.index % self.config.phone_interval == 0:
+        if timestamp + 1e-8 >= self.next_phone_check:
+            interval = self.config.phone_check_seconds
+            self.next_phone_check = (int((timestamp + 1e-8) / interval) + 1) * interval
             phones = self.phone(frame, classes=[67], **kwargs)[0].boxes.xyxy.tolist()
-        self.index += 1
         return tracks, phones
 
 

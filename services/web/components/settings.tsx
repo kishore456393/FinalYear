@@ -14,8 +14,8 @@ const examples: Record<string, string> = {
   motion_ratio: "Movement allowed before a person counts as moving. For example, 0.05 allows about 5% of the person's height.",
   interaction_distance: "Maximum distance between person centers. For example, 1 allows one average body height.",
   phone_region_ratio: "Extra margin around a detected phone box. For example, 0.12 adds 12% of the person's height when checking the hand or face.",
-  phone_k: "How many checks must detect a phone nearby. For example, 4 requires four positive checks.",
-  phone_m: "How many recent phone checks to consider. For example, 6 uses the last six checks.",
+  phone_k: "Each unit requires 0.3 seconds of overlap. For example, 4 requires 1.2 seconds.",
+  phone_m: "Each unit spans 0.3 seconds. For example, 6 uses the last 1.8 seconds.",
   face_match_threshold: "Lowest face similarity that can count toward a match. For example, 0.35 rejects scores below 0.35.",
 };
 type Field = [
@@ -59,8 +59,8 @@ const groups: { title: string; fields: Field[] }[] = [
   {
     title: "Phone and identity evidence",
     fields: [
-      ["phone_k", "Positive phone checks required", 1, 30, 1],
-      ["phone_m", "Phone checks in window", 1, 30, 1],
+      ["phone_k", "Required phone overlap (0.3 s units)", 1, 30, 1],
+      ["phone_m", "Phone evidence window (0.3 s units)", 1, 30, 1],
       ["face_match_threshold", "Minimum face similarity", 0.1, 0.99, 0.01],
     ],
   },
@@ -78,7 +78,7 @@ function ThresholdEditor({ values }: { values: Values }) {
     setMessage("");
     if (draft.phone_k > draft.phone_m) {
       setError(
-        "Positive checks cannot exceed the number of checks in the window.",
+        "Required overlap cannot exceed the evidence window.",
       );
       return;
     }

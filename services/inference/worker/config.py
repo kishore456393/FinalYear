@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     target_fps: int = Field(default=10, ge=1, le=15)
     image_size: int = Field(default=640, ge=160, le=960)
     device: str = "auto"
-    phone_interval: int = Field(default=3, ge=2, le=3)
+    phone_check_seconds: float = Field(default=0.3, gt=0)
     keypoint_confidence: float = Field(default=0.45, ge=0, le=1)
     face_min_pixels: int = Field(default=48, ge=16)
     face_min_sharpness: float = Field(default=45, gt=0)

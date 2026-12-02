@@ -83,3 +83,17 @@ def test_identity_vote_conflict_loss_revocation_and_ambiguity() -> None:
     assert match([1, 0], templates, 0.45, 0.04)[0] is None
     assert match([0, 1], templates, 0.45, 0.04)[0] is None
     assert match([1, 0], templates[:1], 0.45, 0.04)[0] == "a"
+
+
+def test_phone_window_uses_elapsed_time_at_different_rates() -> None:
+    a = person(1, 10)
+    for fps in (5, 10, 20):
+        rules = Rules()
+        fired = [
+            tick / fps
+            for tick in range(6 * fps)
+            for hit in rules.step(tick / fps, [a], [[18, 28, 22, 35]], CONFIG, 2)
+            if hit.activity == "phone_use"
+        ]
+        assert len(fired) == 1
+        assert 2.9 - 1e-8 <= fired[0] <= 2.9 + 1 / fps

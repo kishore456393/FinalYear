@@ -62,7 +62,6 @@ class Window:
     since: float | None = None
     fired: bool = False
     next_allowed: float = 0
-    checks: int = 0
 
 
 def advance(
@@ -71,18 +70,12 @@ def advance(
     if not positive:
         return Window(next_allowed=state.next_allowed), None
     since = now if state.since is None else state.since
-    checks = state.checks + 1
-    trigger = (
-        not state.fired
-        and checks >= 2
-        and now - since >= seconds
-        and now >= state.next_allowed
-    )
+
+    trigger = not state.fired and now - since >= seconds and now >= state.next_allowed
     return Window(
         since,
         state.fired or trigger,
         now + cooldown if trigger else state.next_allowed,
-        checks,
     ), since if trigger else None
 
 
@@ -93,10 +86,36 @@ class Trigger:
     duration: float
 
 
+# Existing settings store the window and required support in units of 0.3 seconds.
+PHONE_TIME_UNIT = 0.3
+
+
+def supported(
+    history: deque[tuple[float, bool]],
+    now: float,
+    positive: bool,
+    required: float,
+    window: float,
+) -> bool:
+    start = now - window
+    history.append((now, positive))
+    while len(history) > 1 and history[1][0] <= start:
+        history.popleft()
+    if history[0][0] > start + 1e-8:
+        return False
+    duration = 0.0
+    previous = now
+    for timestamp, nearby in reversed(history):
+        if nearby:
+            duration += previous - max(start, timestamp)
+        previous = timestamp
+    return duration + 1e-8 >= required
+
+
 class Rules:
     def __init__(self) -> None:
         self.anchors: dict[int, Track] = {}
-        self.votes: dict[int, deque[bool]] = {}
+        self.votes: dict[int, deque[tuple[float, bool]]] = {}
         self.windows: dict[tuple[str, tuple[int, ...]], Window] = {}
         self.last: float | None = None
         self.diagnostics: dict[int, dict[str, float | bool | None]] = {}
@@ -163,15 +182,20 @@ class Rules:
                 "resting_seconds",
             )
             if phones is not None:
-                votes = self.votes.setdefault(key, deque(maxlen=config["phone_m"]))
+                votes = self.votes.setdefault(key, deque())
                 overlaps = phone_near(track, phones, config["phone_region_ratio"])
                 self.diagnostics[key]["phone_overlap"] = overlaps
-                votes.append(overlaps)
                 update(
                     "phone_use",
                     (key,),
                     track,
-                    len(votes) == config["phone_m"] and sum(votes) >= config["phone_k"],
+                    supported(
+                        votes,
+                        now,
+                        overlaps,
+                        config["phone_k"] * PHONE_TIME_UNIT,
+                        config["phone_m"] * PHONE_TIME_UNIT,
+                    ),
                     "phone_seconds",
                 )
         for a, b in combinations(sorted(tracks, key=lambda t: t.key), 2):

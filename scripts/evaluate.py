@@ -185,7 +185,7 @@ def replay(
             next_sample += 1 / config.target_fps
             if next_sample < timestamp:
                 next_sample = timestamp + 1 / config.target_fps
-            tracks, phones = detector.detect(frame)
+            tracks, phones = detector.detect(frame, timestamp)
             names, hits = session.analyze(timestamp, frame, tracks, phones)
             processed += 1
             events.extend(
