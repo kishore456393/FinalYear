@@ -120,3 +120,33 @@ def test_track_gap_at_limit_and_after_expiry(caplog) -> None:
         else:
             assert not hits
             assert "track_gap_expired" in caplog.text
+
+
+def test_phone_crop_uses_class_threshold_and_translates_boxes() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    import numpy as np
+    from worker.vision import Detector
+
+    detector = Detector.__new__(Detector)
+    detector.config = SimpleNamespace(
+        phone_crop_padding=0.2,
+        phone_upper_fraction=0.7,
+        phone_image_size=960,
+        phone_confidence=0.12,
+    )
+    detector.device = "cpu"
+    detector.phone = Mock(
+        return_value=[
+            SimpleNamespace(boxes=SimpleNamespace(xyxy=np.array([[2, 4, 10, 12]])))
+        ]
+    )
+    track = person(1, 50)
+    boxes = detector.phone_boxes(np.zeros((100, 100, 3), dtype=np.uint8), [track])
+    assert boxes == [[46, 4, 54, 12]]
+    args, kwargs = detector.phone.call_args
+    assert args[0].shape == (72, 42, 3)
+    assert (
+        kwargs["classes"] == [67] and kwargs["conf"] == 0.12 and kwargs["imgsz"] == 960
+    )

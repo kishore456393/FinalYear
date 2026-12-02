@@ -31,7 +31,7 @@ const groups: { title: string; fields: Field[] }[] = [
     fields: [
       ["inactivity_seconds", "Inactivity (seconds)", 1, 3600, 1],
       ["resting_seconds", "Resting (seconds)", 1, 3600, 1],
-      ["phone_seconds", "Phone use (seconds)", 1, 120, 1],
+      ["phone_seconds", "Phone use (seconds)", 3, 120, 1],
       ["interaction_seconds", "Interaction (seconds)", 1, 3600, 1],
       ["cooldown_seconds", "Cooldown (seconds)", 1, 3600, 1],
     ],

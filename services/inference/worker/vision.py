@@ -145,6 +145,31 @@ class Detector:
         self.phone = YOLO(str(config.model_dir / config.phone_weights))
         self.next_phone_check = 0.0
 
+    def phone_boxes(self, frame: Frame, tracks: list[Track]) -> list[list[float]]:
+        height, width = frame.shape[:2]
+        boxes = []
+        for track in tracks:
+            x, y, right, bottom = track.box
+            w, h = right - x, bottom - y
+            pad = self.config.phone_crop_padding
+            left = max(0, x - round(w * pad))
+            top = max(0, y - round(h * pad))
+            end_x = min(width, right + round(w * pad))
+            end_y = min(height, y + round(h * (self.config.phone_upper_fraction + pad)))
+            if end_x <= left or end_y <= top:
+                continue
+            result = self.phone(
+                frame[top:end_y, left:end_x],
+                classes=[67],
+                imgsz=self.config.phone_image_size,
+                conf=self.config.phone_confidence,
+                device=self.device,
+                verbose=False,
+            )[0]
+            for x1, y1, x2, y2 in result.boxes.xyxy.tolist():
+                boxes.append([left + x1, top + y1, left + x2, top + y2])
+        return boxes
+
     def detect(
         self, frame: Frame, timestamp: float
     ) -> tuple[list[Track], list[list[float]] | None]:
@@ -174,7 +199,7 @@ class Detector:
         if timestamp + 1e-8 >= self.next_phone_check:
             interval = self.config.phone_check_seconds
             self.next_phone_check = (int((timestamp + 1e-8) / interval) + 1) * interval
-            phones = self.phone(frame, classes=[67], **kwargs)[0].boxes.xyxy.tolist()
+            phones = self.phone_boxes(frame, tracks)
         return tracks, phones
 
 

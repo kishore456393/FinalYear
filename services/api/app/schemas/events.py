@@ -12,7 +12,7 @@ class Thresholds(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     inactivity_seconds: float = Field(default=60, ge=1, le=3600)
     resting_seconds: float = Field(default=30, ge=1, le=3600)
-    phone_seconds: float = Field(default=3, ge=1, le=120)
+    phone_seconds: float = Field(default=3, ge=3, le=120)
     interaction_seconds: float = Field(default=90, ge=1, le=3600)
     motion_ratio: float = Field(default=0.045, ge=0.005, le=0.5)
     interaction_distance: float = Field(default=1.1, ge=0.1, le=4)
