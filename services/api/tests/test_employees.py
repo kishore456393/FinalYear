@@ -17,6 +17,42 @@ DATA = {
 }
 
 
+def test_edit_conflicting_code_keeps_saved_details(
+    workspace: Workspace, monkeypatch: MonkeyPatch
+) -> None:
+    client, _, _ = workspace
+    monkeypatch.setattr("app.routers.employees.refresh_worker_templates", AsyncMock())
+    key = client.post("/employees", json=DATA).json()["id"]
+    other = client.post("/employees", json={**DATA, "code": "e02"}).json()["id"]
+    edit = {
+        **DATA,
+        "name": "Updated",
+        "department": "Operations",
+        "code": "e03",
+        "consent": False,
+        "is_active": True,
+    }
+    assert client.patch(f"/employees/{key}", json=edit).status_code == 200
+    assert (
+        client.patch(
+            f"/employees/{other}", json={**DATA, "code": "e02", "is_active": False}
+        ).status_code
+        == 200
+    )
+    conflict = client.patch(
+        f"/employees/{key}", json={**edit, "code": " e02 ", "name": "Rejected"}
+    )
+    assert conflict.status_code == 409
+    assert conflict.json() == {"detail": "Employee code is already in use."}
+    saved = next(item for item in client.get("/employees").json() if item["id"] == key)
+    assert (saved["name"], saved["department"], saved["code"], saved["consent"]) == (
+        "Updated",
+        "Operations",
+        "E03",
+        False,
+    )
+
+
 def test_remove_and_readd_capture(
     workspace: Workspace, monkeypatch: MonkeyPatch
 ) -> None:

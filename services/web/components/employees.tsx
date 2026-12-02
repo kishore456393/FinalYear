@@ -45,7 +45,7 @@ function Editor({
         method: row ? "PATCH" : "POST",
         body: JSON.stringify(row ? data : create),
       });
-      saved("Employee saved.");
+      saved(row ? "Employee changes saved." : "Employee added.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save employee.");
     } finally {

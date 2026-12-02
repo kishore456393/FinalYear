@@ -37,9 +37,16 @@ async def create(data: EmployeeCreate, db: Database, manager: Manager) -> Employ
 
 @router.patch("/{key}")
 async def update(
-    key: UUID, data: EmployeeUpdate, db: Database, manager: Manager
+    key: UUID,
+    data: EmployeeUpdate,
+    db: Database,
+    manager: Manager,
+    config: Config,
+    background: BackgroundTasks,
 ) -> EmployeeView:
-    return await save_employee(db, manager, data, key)
+    result = await save_employee(db, manager, data, key)
+    background.add_task(refresh_worker_templates, config, manager.org_id)
+    return result
 
 
 @router.delete("/{key}", status_code=204)
