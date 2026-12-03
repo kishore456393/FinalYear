@@ -13,7 +13,7 @@ from app.repositories.events import event, listing, thresholds
 from app.repositories.setup import saved_org_id
 from app.schemas.cameras import MediaGrant
 from app.schemas.events import EventInput, EventView, Review, TemplateFeed, Thresholds
-from app.services.events import ingest, review, seed, template_feed
+from app.services.events import ingest, remove_event, review, seed, template_feed
 from app.services.media import issue, verify
 
 router = APIRouter()
@@ -85,6 +85,11 @@ async def update(key: UUID, data: Review, db: Database, m: Manager) -> EventView
     return await review(db, m, key, data)
 
 
+@router.delete("/events/{key}", status_code=204)
+async def remove(key: UUID, db: Database, m: Manager) -> None:
+    await remove_event(db, m, key)
+
+
 @router.post("/events/{key}/evidence-url")
 async def evidence(key: UUID, db: Database, m: Manager, c: Config) -> MediaGrant:
     await event(db, m.org_id, key)
@@ -95,11 +100,12 @@ async def evidence(key: UUID, db: Database, m: Manager, c: Config) -> MediaGrant
 async def snapshot(
     key: UUID, ticket: str, db: Database, m: Manager, c: Config
 ) -> FileResponse:
-    verify(m, c, "snapshot", key, ticket)
     row = await event(db, m.org_id, key)
+    verify(m, c, "snapshot", key, ticket)
     path = c.evidence_dir / row.snapshot_key
     if not path.is_file():
         raise HTTPException(404, "Snapshot unavailable.")
+    audit(db, m, "media.view.snapshot", key)
     return FileResponse(
         path,
         media_type="image/png" if row.synthetic else "image/jpeg",

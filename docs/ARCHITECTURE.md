@@ -36,6 +36,12 @@ IP cameras (RTSP) -> private MediaMTX -> API live video -> manager dashboard
 
 Measure the alert latency from the original rule-firing timestamp in inference to the first display of that committed alert in the manager's browser. The one-camera target is under five seconds at the 95th percentile, meaning at least 95% of alerts should arrive within the target. Use synchronized clocks and report the activity waiting time and clip readiness separately.
 
+### Activity timing profiles
+
+In Settings, choose Demo for short recordings (10 seconds of inactivity, 8 seconds of rest) or Shift for normal monitoring (60 and 30 seconds). Both presets use 3 seconds of sustained phone evidence. Save thresholds to apply the windows to the organization. Extended interaction keeps its configured duration. Editing individual windows can produce a custom configuration.
+
+Activity timers use media time for files and monotonic time for live streams. A returning track ID retains its timers for up to 3 seconds. The worker checks enlarged upper-body crops for phones every 0.3 seconds and measures the duration of overlap near a wrist or nose.
+
 ### Face enrollment and matching
 
 - The API background worker uses the shared `ml/face` module to enroll employees after checking consent. It encrypts templates before storage and deletes temporary enrollment images. API request handlers hand off work without running face processing.

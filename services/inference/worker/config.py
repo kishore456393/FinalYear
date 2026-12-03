@@ -21,7 +21,11 @@ class Settings(BaseSettings):
     target_fps: int = Field(default=10, ge=1, le=15)
     image_size: int = Field(default=640, ge=160, le=960)
     device: str = "auto"
-    phone_interval: int = Field(default=3, ge=2, le=3)
+    phone_image_size: int = Field(default=960, ge=640, le=1536)
+    phone_confidence: float = Field(default=0.12, gt=0, lt=1)
+    phone_crop_padding: float = Field(default=0.2, ge=0, le=1)
+    phone_upper_fraction: float = Field(default=0.7, gt=0, le=1)
+    phone_check_seconds: float = Field(default=0.3, gt=0)
     keypoint_confidence: float = Field(default=0.45, ge=0, le=1)
     face_min_pixels: int = Field(default=48, ge=16)
     face_min_sharpness: float = Field(default=45, gt=0)
@@ -37,4 +41,4 @@ class Settings(BaseSettings):
     sample_seconds: float = Field(default=1, ge=0.25)
     recheck_seconds: float = Field(default=15, ge=2)
     event_queue_size: int = Field(default=32, ge=1, le=128)
-    max_frame_gap: float = Field(default=2, ge=0.1, le=10)
+    max_frame_gap: float = Field(default=3, ge=0.1, le=10)

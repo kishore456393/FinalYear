@@ -14,6 +14,8 @@ export type Camera = {
   fps: number;
   latency_ms: number;
   gpu_memory_mb: number;
+  matches: Record<string, {best_score: number | null; votes: number}>;
+  rules: Record<string, {motion: number | null; phone_overlap: boolean | null; distance: number | null}>;
 };
 export function useCameras() {
   return useQuery({
@@ -143,7 +145,7 @@ function CameraEditor({
           <img
             className="capture-video"
             src={image}
-            alt="Privacy-filtered preview from the camera"
+            alt="Camera source preview"
           />
         )}
         {error && <Notice error>{error}</Notice>}
@@ -237,7 +239,8 @@ export function Cameras() {
   );
 }
 
-export function Feed({ camera }: { camera: Camera }) {
+export function Feed({ camera, debug = false }: { camera: Camera; debug?: boolean }) {
+  const [showRules, setShowRules] = useState(false);
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
@@ -288,6 +291,7 @@ export function Feed({ camera }: { camera: Camera }) {
           {error} <button onClick={() => retry(attempt + 1)}>Retry</button>
         </Notice>
       ) : url ? (
+        <div style={{ position: "relative" }}>
         <img
           src={url}
           alt={"Live activity tracking at " + camera.name}
@@ -296,9 +300,32 @@ export function Feed({ camera }: { camera: Camera }) {
             setUrl("");
           }}
         />
+        {debug && showRules && (
+          <div style={{ position: "absolute", bottom: 8, left: 8, background: "rgba(0,0,0,.82)", color: "white", padding: 8, fontSize: 12 }}>
+            {Object.entries(camera.rules ?? {}).map(([id, rule]) => (
+              <div key={id}>
+                Track {id} · Motion {rule.motion?.toFixed(3) ?? "—"} · Phone {rule.phone_overlap == null ? "—" : rule.phone_overlap ? "overlap" : "no overlap"} · Nearest {rule.distance?.toFixed(2) ?? "—"}
+              </div>
+            ))}
+          </div>
+        )}
+        </div>
       ) : (
         <Skeleton />
       )}
+      {debug && (
+        <details>
+          <summary>Face match diagnostics</summary>
+          {Object.entries(camera.matches).length === 0 ? <p>No active tracks.</p> : (
+            <ul>
+              {Object.entries(camera.matches).map(([id, match]) => (
+                <li key={id}>Track {id} · Best score {match.best_score?.toFixed(2) ?? "—"} · Consistent matches {match.votes}</li>
+              ))}
+            </ul>
+          )}
+        </details>
+      )}
+      {debug && <label><input type="checkbox" checked={showRules} onChange={(e) => setShowRules(e.target.checked)} /> Show rule test overlay</label>}
     </div>
   );
 }
@@ -310,7 +337,7 @@ export function Live() {
   ) : list.error ? (
     <Notice error>{list.error.message}</Notice>
   ) : online.length ? (
-    online.map((c) => <Feed key={c.id} camera={c} />)
+    online.map((c) => <Feed key={c.id} camera={c} debug />)
   ) : (
     <Empty>Start a camera on the Cameras page to view live tracking.</Empty>
   );

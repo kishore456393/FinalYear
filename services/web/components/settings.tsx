@@ -1,10 +1,24 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { activityProfiles, selectedProfile } from "../lib/activity-profiles";
 import { api } from "../lib/api";
 import { Modal, Notice, Panel, Skeleton } from "./workspace-ui";
 
 type Values = Record<string, number>;
+const examples: Record<string, string> = {
+  inactivity_seconds: "How long someone must stay still. For example, 60 requires a full minute.",
+  resting_seconds: "How long someone must stay still with a resting posture. For example, 30 requires half a minute.",
+  phone_seconds: "How long phone evidence must persist. For example, 3 requires three seconds.",
+  interaction_seconds: "How long two people must stay close and still. For example, 90 requires a minute and a half.",
+  cooldown_seconds: "Minimum time before another alert of the same kind on the same track. For example, 20 sets a 20-second gap.",
+  motion_ratio: "Movement allowed before a person counts as moving. For example, 0.05 allows about 5% of the person's height.",
+  interaction_distance: "Maximum distance between person centers. For example, 1 allows one average body height.",
+  phone_region_ratio: "Extra margin around a detected phone box. For example, 0.12 adds 12% of the person's height when checking the hand or face.",
+  phone_k: "Each unit requires 0.3 seconds of overlap. For example, 4 requires 1.2 seconds.",
+  phone_m: "Each unit spans 0.3 seconds. For example, 6 uses the last 1.8 seconds.",
+  face_match_threshold: "Lowest face similarity that can count toward a match. For example, 0.35 rejects scores below 0.35.",
+};
 type Field = [
   key: string,
   label: string,
@@ -18,7 +32,7 @@ const groups: { title: string; fields: Field[] }[] = [
     fields: [
       ["inactivity_seconds", "Inactivity (seconds)", 1, 3600, 1],
       ["resting_seconds", "Resting (seconds)", 1, 3600, 1],
-      ["phone_seconds", "Phone use (seconds)", 1, 120, 1],
+      ["phone_seconds", "Phone use (seconds)", 3, 120, 1],
       ["interaction_seconds", "Interaction (seconds)", 1, 3600, 1],
       ["cooldown_seconds", "Cooldown (seconds)", 1, 3600, 1],
     ],
@@ -46,8 +60,8 @@ const groups: { title: string; fields: Field[] }[] = [
   {
     title: "Phone and identity evidence",
     fields: [
-      ["phone_k", "Positive phone checks required", 1, 30, 1],
-      ["phone_m", "Phone checks in window", 1, 30, 1],
+      ["phone_k", "Required phone overlap (0.3 s units)", 1, 30, 1],
+      ["phone_m", "Phone evidence window (0.3 s units)", 1, 30, 1],
       ["face_match_threshold", "Minimum face similarity", 0.1, 0.99, 0.01],
     ],
   },
@@ -65,7 +79,7 @@ function ThresholdEditor({ values }: { values: Values }) {
     setMessage("");
     if (draft.phone_k > draft.phone_m) {
       setError(
-        "Positive checks cannot exceed the number of checks in the window.",
+        "Required overlap cannot exceed the evidence window.",
       );
       return;
     }
@@ -85,6 +99,25 @@ function ThresholdEditor({ values }: { values: Values }) {
   }
   return (
     <form className="stack" onSubmit={save}>
+      <Panel title="Activity profile">
+        <label className="field">
+          Timing preset
+          <select value={selectedProfile(draft)} onChange={(e) => {
+            const name = e.target.value;
+            if (name === "demo" || name === "shift") {
+              setDraft({ ...draft, ...activityProfiles[name] });
+              setMessage("");
+            }
+          }}>
+            <option value="demo">Demo</option>
+            <option value="shift">Shift</option>
+            <option value="custom" disabled>Custom windows</option>
+          </select>
+          <small>Demo uses 10 seconds of inactivity and 8 seconds of rest for short recordings.
+            Shift uses 60 seconds of inactivity and 30 seconds of rest for a working day.
+            Both require 3 seconds of phone evidence. Save thresholds to apply your selection.</small>
+        </label>
+      </Panel>
       {groups.map((group) => (
         <Panel key={group.title} title={group.title}>
           <div className="settings-fields">
@@ -103,6 +136,7 @@ function ThresholdEditor({ values }: { values: Values }) {
                     setMessage("");
                   }}
                 />
+                <small>{examples[key]}</small>
               </label>
             ))}
           </div>

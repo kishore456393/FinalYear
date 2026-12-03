@@ -34,6 +34,11 @@ def test_persistent_behavior_fires_once_and_missing_frames_reset() -> None:
     assert sorted(hits) == sorted(
         ["inactivity"] * 2 + ["resting"] * 2 + ["extended_interaction", "phone_use"]
     )
+    assert rules.diagnostics[1] == {
+        "motion": 0.0,
+        "phone_overlap": True,
+        "distance": 0.6875,
+    }
     assert not rules.step(20, [a, b], [], CONFIG, 1.5)
     assert not rules.step(21, [], [], CONFIG, 1.5)
     assert not rules.step(22, [a, b], [], CONFIG, 1.5)
@@ -58,8 +63,10 @@ def test_identity_vote_conflict_loss_revocation_and_ambiguity() -> None:
     for _ in range(2):
         state.observe("a", 0.8, 3)
     assert state.employee is None
-    state.observe("a", 0.8, 3)
+    state.observe("a", 0.7, 3)
     assert state.employee == "a"
+    assert state.score == 0.8
+    assert state.best_score == 0.8
     state.observe("b", 0.9, 3)
     assert state.employee is None
     for _ in range(3):
@@ -76,3 +83,70 @@ def test_identity_vote_conflict_loss_revocation_and_ambiguity() -> None:
     assert match([1, 0], templates, 0.45, 0.04)[0] is None
     assert match([0, 1], templates, 0.45, 0.04)[0] is None
     assert match([1, 0], templates[:1], 0.45, 0.04)[0] == "a"
+
+
+def test_phone_window_uses_elapsed_time_at_different_rates() -> None:
+    a = person(1, 10)
+    for fps in (5, 10, 20):
+        rules = Rules()
+        fired = [
+            tick / fps
+            for tick in range(6 * fps)
+            for hit in rules.step(tick / fps, [a], [[18, 28, 22, 35]], CONFIG, 2)
+            if hit.activity == "phone_use"
+        ]
+        assert len(fired) == 1
+        assert 2.9 - 1e-8 <= fired[0] <= 2.9 + 1 / fps
+
+
+def test_track_gap_at_limit_and_after_expiry(caplog) -> None:
+    import logging
+
+    a, b = person(1, 10), person(2, 65)
+    for gap in (3.0, 3.01):
+        rules = Rules()
+        for t in (0, 0.5, 1):
+            rules.step(t, [a, b], [[18, 28, 22, 35]], CONFIG, 3)
+        rules.step(2, [], None, CONFIG, 3)
+        with caplog.at_level(logging.INFO):
+            hits = rules.step(1 + gap, [a, b], [[18, 28, 22, 35]], CONFIG, 3)
+        if gap == 3:
+            assert {hit.activity for hit in hits} == {
+                "inactivity",
+                "resting",
+                "extended_interaction",
+                "phone_use",
+            }
+        else:
+            assert not hits
+            assert "track_gap_expired" in caplog.text
+
+
+def test_phone_crop_uses_class_threshold_and_translates_boxes() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    import numpy as np
+    from worker.vision import Detector
+
+    detector = Detector.__new__(Detector)
+    detector.config = SimpleNamespace(
+        phone_crop_padding=0.2,
+        phone_upper_fraction=0.7,
+        phone_image_size=960,
+        phone_confidence=0.12,
+    )
+    detector.device = "cpu"
+    detector.phone = Mock(
+        return_value=[
+            SimpleNamespace(boxes=SimpleNamespace(xyxy=np.array([[2, 4, 10, 12]])))
+        ]
+    )
+    track = person(1, 50)
+    boxes = detector.phone_boxes(np.zeros((100, 100, 3), dtype=np.uint8), [track])
+    assert boxes == [[46, 4, 54, 12]]
+    args, kwargs = detector.phone.call_args
+    assert args[0].shape == (72, 42, 3)
+    assert (
+        kwargs["classes"] == [67] and kwargs["conf"] == 0.12 and kwargs["imgsz"] == 960
+    )

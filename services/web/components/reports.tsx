@@ -26,6 +26,7 @@ import {
   activities,
   dateTime,
   EventDetail,
+  Snapshot,
   useEvents,
   type ActivityEvent,
 } from "./alerts";
@@ -139,6 +140,8 @@ export function Reports() {
   const [f, setFilters] = useState<Filters>(allFilters);
   const [selected, select] = useState("");
   const [limit, setLimit] = useState(25);
+  const [deleting, setDeleting] = useState("");
+  const [deleteError, setDeleteError] = useState("");
   if (query.isPending) return <Skeleton />;
   if (query.error) return <Notice error>{query.error.message}</Notice>;
   const all = query.data ?? [];
@@ -148,6 +151,20 @@ export function Reports() {
   };
   const rows = filterEvents(all, f);
   const current = all.find((e) => e.event_id === selected);
+  async function remove(eventId: string) {
+    if (!window.confirm("Remove this activity event from the report?")) return;
+    setDeleting(eventId);
+    setDeleteError("");
+    try {
+      await api("events/" + eventId, { method: "DELETE" });
+      select("");
+      await query.refetch();
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : "Could not delete event.");
+    } finally {
+      setDeleting("");
+    }
+  }
   function download() {
     const file = URL.createObjectURL(
       new Blob(["\uFEFF", exportCsv(rows)], { type: "text/csv;charset=utf-8" }),
@@ -245,11 +262,12 @@ export function Reports() {
           Export CSV
         </button>
       </div>
+      {deleteError && <Notice error>{deleteError}</Notice>}
       {!rows.length ? (
         <Empty>No events match these filters.</Empty>
       ) : (
         <Table
-          columns={["Time", "Activity", "Employee", "Camera", "Status", ""]}
+          columns={["Time", "Activity", "Employee", "Camera", "Status", "Snapshot", "Actions"]}
         >
           {rows.slice(0, limit).map((e) => (
             <tr key={e.event_id}>
@@ -261,7 +279,13 @@ export function Reports() {
                 <Badge>{e.status}</Badge>
               </td>
               <td>
+                <Snapshot row={e} thumbnail />
+              </td>
+              <td>
                 <button onClick={() => select(e.event_id)}>Details</button>
+                <button disabled={!!deleting} onClick={() => void remove(e.event_id)}>
+                  {deleting === e.event_id ? "Deleting…" : "Delete"}
+                </button>
               </td>
             </tr>
           ))}

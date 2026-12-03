@@ -69,7 +69,11 @@ def test_private_endpoints_and_file_preview() -> None:
         writer = cv2.VideoWriter(
             str(video), cv2.VideoWriter_fourcc(*"MJPG"), 10, (128, 96)
         )
-        writer.write(np.full((96, 128, 3), 90, dtype=np.uint8))
+        frame = np.broadcast_to(
+            ((np.arange(128) // 4 % 2) * 255).astype(np.uint8)[None, :, None],
+            (96, 128, 3),
+        )
+        writer.write(frame.copy())
         writer.release()
         preview = client.post(
             "/sources/test",
@@ -78,6 +82,11 @@ def test_private_endpoints_and_file_preview() -> None:
         assert preview.status_code == 200 and preview.content[:2] == bytes.fromhex(
             "ffd8"
         )
+        decoded = cv2.imdecode(
+            np.frombuffer(preview.content, dtype=np.uint8), cv2.IMREAD_COLOR
+        )
+        assert decoded[48, 65, 0] < 10
+        assert decoded[48, 69, 0] > 245
         bad = client.post(
             "/sources/test",
             json={"source_type": "rtsp", "source": "fake-private-source"},

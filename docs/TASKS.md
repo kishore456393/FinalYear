@@ -2,6 +2,16 @@
 
 ## In progress
 
+- Employee deletion releases the code and unlinks retained events. The edit drawer manages individual captures by pose and quality. Removal and profile edits request an inference refresh.
+
+- The closed-site build shows clear media to authorized managers and audits live stream starts and snapshot requests. See [the site policy](PRIVACY.md#closed-site-video-policy).
+
+- Reports show signed snapshot thumbnails and support audited deletion of individual events. Apply migration 0009 before testing report deletion.
+
+- Live can show motion, phone overlap and nearest-track distance. Settings explains each threshold with an example.
+
+- Manager fixes add employee deletion and face match diagnostics. Apply migration 0008 before testing the employee directory. Live identity uses the best score from consistent samples.
+
 - P5 checkpoint, 2 December 2026. Steps 1 and 2 passed the GPU benchmark, dependency audits and local security checks. Step 3 resumes clip evaluation. See [security review and remaining risks](SECURITY.md#demo-security-review-2-december-2026).
 
 **Progress — 7 of 27 tasks complete (26%).** The 20 remaining tasks take **82.5 hours** across Days 4–18. **Days 19 and 20 are buffers** of 5–6 hours each for fixes and rehearsal. The whole plan fits 109–111 hours.
@@ -92,3 +102,5 @@ After the demo, use the [target production design](ARCHITECTURE.md#target-produc
 - **Before production** — Warm the dummy hash at startup.
 - **Before production** — Pin container images (including MediaMTX) to reviewed versions or digests.
 - **Before production** — Larger compromised-password list.
+
+- Activity timing presets, short-gap retention and upper-body phone detection implemented. Verify alerts on labelled recordings.

@@ -22,16 +22,17 @@ class EmployeeUpdate(EmployeeFields):
     consent: bool
 
 
+class CaptureResult(BaseModel):
+    pose: Pose
+    quality: float
+
+
 class EmployeeView(EmployeeFields):
     id: UUID
     is_active: bool
     consent: bool
     poses: list[Pose]
-
-
-class CaptureResult(BaseModel):
-    pose: Pose
-    quality: float
+    captures: list[CaptureResult]
 
 
 class Embedding(BaseModel):

@@ -52,6 +52,7 @@ async def template_feed(db: AsyncSession, org: UUID) -> TemplateFeed:
             )
             .exists(),
         )
+        .order_by(FaceEmbedding.employee_id, FaceEmbedding.pose)
     )
     templates = [
         EncryptedTemplate(
@@ -136,6 +137,12 @@ async def review(
     audit(db, m, "event.review." + row.status, key)
     await db.flush()
     return (await listing(db, m.org_id, key))[0]
+
+
+async def remove_event(db: AsyncSession, manager: ManagerIdentity, key: UUID) -> None:
+    row = await event(db, manager.org_id, key, True)
+    row.deleted_at = datetime.now(UTC)
+    audit(db, manager, "event.delete", key)
 
 
 def synthetic_snapshot(index: int) -> bytes:

@@ -99,13 +99,23 @@ class Session:
         self.refresh_at = 0.0
 
     def analyze(
-        self, now: float, frame: Frame, tracks: list[Track], phones: list | None
+        self,
+        now: float,
+        frame: Frame,
+        tracks: list[Track],
+        phones: list | None,
+        *,
+        rule_time: float | None = None,
     ) -> tuple[dict[int, str], list[Trigger]]:
         if now >= self.refresh_at:
             try:
                 data = fetch_feed(self.config, self.org)
                 if self.thresholds != data["thresholds"]:
                     self.rules = Rules()
+                if (
+                    self.thresholds != data["thresholds"]
+                    or self.templates != data["templates"]
+                ):
                     self.ids = TrackIdentities()
                 self.templates, self.thresholds = data["templates"], data["thresholds"]
                 self.refresh_at = now + self.config.template_refresh_seconds
@@ -141,7 +151,11 @@ class Session:
                 labels[track.key] = names[state.employee]
         hits = (
             self.rules.step(
-                now, tracks, phones, self.thresholds, self.config.max_frame_gap
+                now if rule_time is None else rule_time,
+                tracks,
+                phones,
+                self.thresholds,
+                self.config.max_frame_gap,
             )
             if self.thresholds
             else []

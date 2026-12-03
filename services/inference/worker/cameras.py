@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from threading import Condition, Event, Lock, Thread
 from time import monotonic
 from uuid import UUID
@@ -19,6 +19,8 @@ class Metrics:
     tracks: int = 0
     frames: int = 0
     reconnects: int = 0
+    matches: dict[int, dict[str, float | int | None]] = field(default_factory=dict)
+    rules: dict[int, dict[str, float | bool | None]] = field(default_factory=dict)
 
 
 class CameraWorker:
@@ -38,6 +40,7 @@ class CameraWorker:
         self.faces = faces
         self.publisher = publisher
         self.stop = Event()
+        self.refresh_templates = Event()
         self.changed = Condition()
         self.metrics = Metrics()
         self.latest: bytes | None = None
@@ -84,6 +87,13 @@ class CameraWorker:
         detector = Detector(self.config)
         session = Session(self.config, self.org, self.faces)
         previous = 0.0
+        file_fps = (
+            cap.get(cv2.CAP_PROP_FPS) if self.source.source_type == "file" else None
+        )
+        if file_fps is not None and not file_fps > 0:
+            raise ValueError("File frame rate unavailable.")
+        file_index = 0
+        next_sample = 0.0
         while not self.stop.is_set():
             start = monotonic()
             ok, frame = cap.read()
@@ -92,12 +102,27 @@ class CameraWorker:
                     cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
                     # File rewind starts a new track session.
                     detector.pose.predictor = None
+                    detector.next_phone_check = 0.0
+                    file_index = 0
+                    next_sample = 0.0
                     session = Session(self.config, self.org, self.faces)
                     previous = 0.0
                     continue
                 raise ValueError("Stream interrupted.")
-            tracks, phones = detector.detect(frame)
-            names, hits = session.analyze(start, frame, tracks, phones)
+            timestamp = start
+            if file_fps is not None:
+                timestamp = file_index / file_fps
+                file_index += 1
+                if timestamp + 1e-8 < next_sample:
+                    continue
+                next_sample += 1 / self.config.target_fps
+            tracks, phones = detector.detect(frame, timestamp)
+            if self.refresh_templates.is_set():
+                self.refresh_templates.clear()
+                session.refresh_at = 0.0
+            names, hits = session.analyze(
+                start, frame, tracks, phones, rule_time=timestamp
+            )
             output = jpeg(annotate(frame, tracks, names))
             if hits:
                 # The manager can correct or withdraw a database identity later.
@@ -110,6 +135,11 @@ class CameraWorker:
                 self.metrics.status = "online"
                 self.metrics.frames += 1
                 self.metrics.tracks = len(tracks)
+                self.metrics.rules = session.rules.diagnostics
+                self.metrics.matches = {
+                    key: {"best_score": state.best_score, "votes": state.votes}
+                    for key, state in session.ids.tracks.items()
+                }
                 self.metrics.latency_ms = round(elapsed * 1000, 2)
                 self.metrics.fps = round(1 / (start - previous), 2) if previous else 0
                 self.metrics.gpu_memory_mb = (

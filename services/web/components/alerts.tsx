@@ -39,7 +39,7 @@ export const dateTime = (value: string) =>
     dateStyle: "medium",
     timeStyle: "short",
   });
-export function Snapshot({ row }: { row: ActivityEvent }) {
+export function Snapshot({ row, thumbnail = false }: { row: ActivityEvent; thumbnail?: boolean }) {
   const grant = useQuery({
     queryKey: ["snapshot", row.event_id],
     queryFn: () =>
@@ -55,6 +55,8 @@ export function Snapshot({ row }: { row: ActivityEvent }) {
     <img
       alt={"Evidence for " + activities[row.activity]}
       src={grant.data.url}
+      width={thumbnail ? 96 : undefined}
+      loading={thumbnail ? "lazy" : undefined}
     />
   ) : (
     <span aria-label="Loading evidence">…</span>

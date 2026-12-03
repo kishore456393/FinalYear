@@ -29,6 +29,8 @@ def view(row: Camera, metrics: dict | None = None) -> CameraView:
         fps=stats.get("fps", 0),
         latency_ms=stats.get("latency_ms", 0),
         gpu_memory_mb=stats.get("gpu_memory_mb", 0),
+        matches=stats.get("matches", {}),
+        rules=stats.get("rules", {}),
     )
 
 

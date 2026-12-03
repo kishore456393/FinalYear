@@ -56,6 +56,17 @@ class CameraInput(BaseModel):
         return f"{url.scheme}://{url.hostname}"
 
 
+class TrackMatch(BaseModel):
+    best_score: float | None
+    votes: int
+
+
+class RuleDiagnostic(BaseModel):
+    motion: float | None
+    phone_overlap: bool | None
+    distance: float | None
+
+
 class CameraView(BaseModel):
     id: UUID
     name: str
@@ -65,6 +76,8 @@ class CameraView(BaseModel):
     fps: float = 0
     latency_ms: float = 0
     gpu_memory_mb: float = 0
+    matches: dict[int, TrackMatch] = Field(default_factory=dict)
+    rules: dict[int, RuleDiagnostic] = Field(default_factory=dict)
 
 
 class MediaGrant(BaseModel):

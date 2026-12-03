@@ -1,6 +1,6 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, ScanFace, Search } from "lucide-react";
+import { ImageOff, Plus, ScanFace, Search } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { api, type Employee } from "../lib/api";
 import { Enrollment } from "./enrollment";
@@ -10,14 +10,20 @@ function Editor({
   row,
   close,
   saved,
+  enroll,
+  changed,
 }: {
   row?: Employee;
   close: () => void;
-  saved: () => void;
+  saved: (message: string) => void;
+  enroll: (employee: Employee) => void;
+  changed: () => void;
 }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [captures, setCaptures] = useState(row?.captures ?? []);
+  const [captureNotice, setCaptureNotice] = useState("");
   const [data, setData] = useState({
     name: row?.name ?? "",
     code: row?.code ?? "",
@@ -39,9 +45,39 @@ function Editor({
         method: row ? "PATCH" : "POST",
         body: JSON.stringify(row ? data : create),
       });
-      saved();
+      saved(row ? "Employee changes saved." : "Employee added.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save employee.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function remove() {
+    if (!row || !window.confirm("Delete this employee and their face templates?"))
+      return;
+    setBusy(true);
+    setError("");
+    try {
+      await api("employees/" + row.id, { method: "DELETE" });
+      saved("Employee deleted.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not delete employee.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function removeCapture(pose: string) {
+    if (!row || !window.confirm(`Remove the ${pose} capture?`)) return;
+    setBusy(true);
+    setError("");
+    setCaptureNotice("");
+    try {
+      await api(`employees/${row.id}/enroll/${pose}`, { method: "DELETE" });
+      setCaptures((current) => current.filter((capture) => capture.pose !== pose));
+      setCaptureNotice(`Removed the ${pose} capture.`);
+      changed();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not remove capture.");
     } finally {
       setBusy(false);
     }
@@ -91,7 +127,40 @@ function Editor({
         <button className="action" disabled={busy}>
           {busy ? "Saving…" : confirm ? "Confirm change" : "Save employee"}
         </button>
+        {row && (
+          <button type="button" className="action quiet" disabled={busy} onClick={remove}>
+            Delete employee
+          </button>
+        )}
       </form>
+      {row && (
+        <section className="stack">
+          <h3>Enrollment captures</h3>
+          {captures.length === 0 && <p>No saved captures.</p>}
+          <ul>
+            {captures.map(({ pose, quality }) => (
+              <li key={pose}>
+                <ImageOff size={20} aria-label="Photo is discarded after enrollment" />
+                {" "}{pose} · {Math.round(quality * 100)}% quality{" "}
+                <button type="button" disabled={busy} onClick={() => void removeCapture(pose)}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+          {captureNotice && <Notice>{captureNotice}</Notice>}
+          {row.consent && row.is_active && captures.length < 5 && (
+            <button
+              type="button"
+              className="action quiet"
+              disabled={busy}
+              onClick={() => enroll({ ...row, captures, poses: captures.map(({ pose }) => pose) })}
+            >
+              Add photos
+            </button>
+          )}
+        </section>
+      )}
     </Modal>
   );
 }
@@ -190,10 +259,12 @@ export function Employees() {
       {dialog === "edit" && (
         <Editor
           row={row}
+          enroll={(employee) => open("enroll", employee)}
+          changed={() => void list.refetch()}
           close={() => setDialog(undefined)}
-          saved={() => {
+          saved={(message) => {
             setDialog(undefined);
-            setNotice("Employee saved.");
+            setNotice(message);
             void list.refetch();
           }}
         />

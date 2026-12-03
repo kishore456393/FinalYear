@@ -26,3 +26,11 @@ Phone use is the weakest CCTV rule. Small phones and occluded wrists can prevent
 On 2026-12-01 the RTX 3050 served 60 consecutive frame intervals at **9.28 FPS** through the signed manager API. Peak sampled PyTorch-reserved CUDA memory was **98.0 MiB**. This measures the model allocator. The driver, desktop and other processes also use VRAM.
 
 The Windows worker used CUDA 12.6, 640-pixel inference, a 10 FPS target and a 480 × 640 generated video repeating the Ultralytics bus test image. Four people were tracked. A one-second inactivity threshold produced a real event in disposable PostgreSQL 16. A manager obtained a signed URL and retrieved the JPEG. The final sampled processing time was 31 ms. Browser display latency, live hardware performance and real-world identity accuracy still require a manual run.
+
+## Synthetic worker-to-API verification, 2026-12-03
+
+The scripted integration tests use the worker session and HTTP publisher, organization settings, API ingestion, and a disposable SQLite database. At 10 FPS, 5 seconds of wrist overlap produced one phone event, 12 seconds of stillness produced one Demo inactivity event, and 10 seconds of still head-down posture produced one Demo resting event. Two still tracks 0.8 body heights apart for 95 seconds in Shift produced one extended-interaction event with severity `needs_review`, plus one inactivity event per track. Moving tracks, a one-second phone hold, and a stationary pair three body heights apart produced no target alerts.
+
+The opt-in model replay builds a 16-second OpenCV video from the generated phone-holder fixture. An empty interval is followed by translation and a sustained stationary hold. YOLO, ByteTrack, the camera worker, and the API produced one phone-use row and one inactivity row. This scene exercises those two activities on synthetic pixels. Rest and interaction were tested with scripted tracks. Workplace precision and recall require labelled recordings.
+
+To include the replay on Windows with the inference weights installed, set `$env:RUN_SYNTHETIC_VIDEO = "1"` in PowerShell and run `make test`. Only aggregate overlay values and event metadata are printed when pytest capture is disabled.

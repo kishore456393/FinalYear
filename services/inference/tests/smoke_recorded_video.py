@@ -89,7 +89,7 @@ def main() -> None:
                     )
                     assert image is not None and image.shape[:2] == sample.shape[:2]
                     color = image.astype(float)
-                    # Look for the green bounding box or gold keypoints on the redacted image.
+                    # Look for the green bounding box or gold keypoints on the streamed frame.
                     overlay = (
                         np.linalg.norm(color - np.array([124, 220, 175]), axis=2) < 20
                     )
