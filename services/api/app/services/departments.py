@@ -1,0 +1,143 @@
+from uuid import UUID
+
+from fastapi import HTTPException
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.workspace import audit
+from app.models import Area, Department, Employee
+from app.repositories.cameras import get_camera
+from app.repositories.scope import (
+    require_department,
+    require_site,
+    scope,
+    visible_areas,
+)
+from app.schemas.departments import AreaView, DepartmentView
+from app.services.auth import ManagerIdentity
+
+
+async def tree(db: AsyncSession, org: UUID) -> list[DepartmentView]:
+    query = select(Department).where(Department.org_id == org).order_by(Department.name)
+    allowed = scope(db)
+    if allowed is not None:
+        query = query.where(Department.id.in_(allowed))
+    groups = {
+        d.id: DepartmentView(
+            id=d.id,
+            name=d.name,
+            areas=[],
+            is_default=d.id == org,
+            can_create_department=allowed is None,
+        )
+        for d in await db.scalars(query)
+    }
+    rooms = (
+        select(Area)
+        .where(Area.org_id == org, Area.department_id.in_(groups))
+        .order_by(Area.name)
+    )
+    for a in await db.scalars(rooms):
+        groups[a.department_id].areas.append(
+            AreaView.model_validate(a, from_attributes=True)
+        )
+    return list(groups.values())
+
+
+async def department(db: AsyncSession, org: UUID, key: UUID) -> Department:
+    require_department(db, key)
+    row = await db.get(Department, (org, key), with_for_update=True)
+    if row is None:
+        raise HTTPException(404, "Department not found.")
+    return row
+
+
+async def area(db: AsyncSession, org: UUID, key: UUID) -> Area:
+    row = await db.scalar(
+        select(Area)
+        .where(Area.org_id == org, Area.id == key, Area.id.in_(visible_areas(db, org)))
+        .with_for_update()
+    )
+    if row is None:
+        raise HTTPException(404, "Area not found.")
+    return row
+
+
+async def flush(db: AsyncSession) -> None:
+    try:
+        await db.flush()
+    except IntegrityError:
+        raise HTTPException(
+            409, "Name already in use or location still referenced."
+        ) from None
+
+
+async def save_department(
+    db: AsyncSession, m: ManagerIdentity, name: str, key: UUID | None = None
+) -> DepartmentView:
+    if key is None:
+        require_site(db)
+        row = Department(org_id=m.org_id, name=name)
+        db.add(row)
+    else:
+        row = await department(db, m.org_id, key)
+        protect_default(m.org_id, row.id)
+        row.name = name
+    await flush(db)
+    if key is not None:
+        await db.execute(
+            update(Employee)
+            .where(Employee.org_id == m.org_id, Employee.department_id == key)
+            .values(department=name)
+        )
+    audit(db, m, "department.save", row.id)
+    return next(d for d in await tree(db, m.org_id) if d.id == row.id)
+
+
+def protect_default(org: UUID, key: UUID) -> None:
+    if key == org:
+        raise HTTPException(409, "The default location is reserved.")
+
+
+async def save_area(
+    db: AsyncSession,
+    m: ManagerIdentity,
+    name: str,
+    parent: UUID | None = None,
+    key: UUID | None = None,
+) -> AreaView:
+    if key is None and parent is not None:
+        await department(db, m.org_id, parent)
+        row = Area(org_id=m.org_id, department_id=parent, name=name)
+        db.add(row)
+    elif key is not None:
+        row = await area(db, m.org_id, key)
+        protect_default(m.org_id, row.id)
+        row.name = name
+    else:
+        raise ValueError("Location required")
+    await flush(db)
+    audit(db, m, "area.save", row.id)
+    return AreaView.model_validate(row, from_attributes=True)
+
+
+async def remove(
+    db: AsyncSession, m: ManagerIdentity, key: UUID, *, room: bool
+) -> None:
+    row = await area(db, m.org_id, key) if room else await department(db, m.org_id, key)
+    protect_default(m.org_id, row.id)
+    await db.delete(row)
+    await flush(db)
+    audit(db, m, "area.delete" if room else "department.delete", key)
+
+
+async def move(
+    db: AsyncSession, m: ManagerIdentity, camera_id: UUID, area_id: UUID
+) -> None:
+    camera = await get_camera(db, m.org_id, camera_id, True)
+    target = await area(db, m.org_id, area_id)
+    if camera.last_status not in ("offline", "stopped"):
+        raise HTTPException(409, "Stop the camera before moving it.")
+    camera.area_id = target.id
+    audit(db, m, "camera.move", camera.id)

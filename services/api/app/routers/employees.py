@@ -2,7 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Request
 
-from app.core.workspace import Config, Database, Manager, audit, read_image
+from app.core.workspace import Config, Manager, ManagerDatabase, audit, read_image
 from app.repositories.employees import directory
 from app.schemas.employees import (
     CaptureResult,
@@ -25,13 +25,15 @@ router = APIRouter(prefix="/employees")
 
 
 @router.get("")
-async def employees(db: Database, manager: Manager) -> list[EmployeeView]:
+async def employees(db: ManagerDatabase, manager: Manager) -> list[EmployeeView]:
     audit(db, manager, "employee.list")
     return await directory(db, manager.org_id)
 
 
 @router.post("", status_code=201)
-async def create(data: EmployeeCreate, db: Database, manager: Manager) -> EmployeeView:
+async def create(
+    data: EmployeeCreate, db: ManagerDatabase, manager: Manager
+) -> EmployeeView:
     return await save_employee(db, manager, data)
 
 
@@ -39,7 +41,7 @@ async def create(data: EmployeeCreate, db: Database, manager: Manager) -> Employ
 async def update(
     key: UUID,
     data: EmployeeUpdate,
-    db: Database,
+    db: ManagerDatabase,
     manager: Manager,
     config: Config,
     background: BackgroundTasks,
@@ -52,7 +54,7 @@ async def update(
 @router.delete("/{key}", status_code=204)
 async def remove(
     key: UUID,
-    db: Database,
+    db: ManagerDatabase,
     manager: Manager,
     config: Config,
     background: BackgroundTasks,
@@ -67,7 +69,7 @@ async def capture(
     pose: Pose,
     request: Request,
     background: BackgroundTasks,
-    db: Database,
+    db: ManagerDatabase,
     manager: Manager,
     config: Config,
 ) -> CaptureResult:
@@ -82,7 +84,7 @@ async def capture(
 async def delete_capture(
     key: UUID,
     pose: Pose,
-    db: Database,
+    db: ManagerDatabase,
     manager: Manager,
     config: Config,
     background: BackgroundTasks,
@@ -93,6 +95,6 @@ async def delete_capture(
 
 @router.post("/identify")
 async def test_identity(
-    request: Request, db: Database, manager: Manager, config: Config
+    request: Request, db: ManagerDatabase, manager: Manager, config: Config
 ) -> IdentityResult:
     return await identify(db, manager, config, await read_image(request, config))

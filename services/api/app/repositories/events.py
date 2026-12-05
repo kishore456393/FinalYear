@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import ActivityEvent as Event
 from app.models import Camera, Employee, RuleSettings
+from app.repositories.scope import visible_areas
 from app.schemas.events import EventView, Thresholds
 
 
@@ -19,7 +20,10 @@ async def thresholds(db: AsyncSession, org: UUID) -> Thresholds:
 
 async def event(db: AsyncSession, org: UUID, key: UUID, lock: bool = False) -> Event:
     q = select(Event).where(
-        Event.org_id == org, Event.event_id == key, Event.deleted_at.is_(None)
+        Event.org_id == org,
+        Event.event_id == key,
+        Event.deleted_at.is_(None),
+        Event.recorded_area_id.in_(visible_areas(db, org)),
     )
     row = await db.scalar(q.with_for_update() if lock else q)
     if not row:
@@ -37,7 +41,11 @@ async def listing(
             Employee,
             and_(Employee.org_id == Event.org_id, Employee.id == Event.employee_id),
         )
-        .where(Event.org_id == org, Event.deleted_at.is_(None))
+        .where(
+            Event.org_id == org,
+            Event.deleted_at.is_(None),
+            Event.recorded_area_id.in_(visible_areas(db, org)),
+        )
     )
     if key:
         q = q.where(Event.event_id == key)

@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Consent, Employee, FaceEmbedding
+from app.repositories.scope import scope
 from app.schemas.employees import CaptureResult, EmployeeView
 
 
@@ -14,6 +15,9 @@ async def employee(
     query = select(Employee).where(
         Employee.org_id == org, Employee.id == key, Employee.deleted_at.is_(None)
     )
+    allowed = scope(db)
+    if allowed is not None:
+        query = query.where(Employee.department_id.in_(allowed))
     row = await db.scalar(query.with_for_update() if lock else query)
     if row is None:
         raise HTTPException(404, "Employee not found.")
@@ -44,6 +48,14 @@ async def directory(
     poses = select(
         FaceEmbedding.employee_id, FaceEmbedding.pose, FaceEmbedding.quality
     ).where(FaceEmbedding.org_id == org)
+    allowed = scope(db)
+    if allowed is not None:
+        query = query.where(Employee.department_id.in_(allowed))
+        visible = select(Employee.id).where(
+            Employee.org_id == org, Employee.department_id.in_(allowed)
+        )
+        poses = poses.where(FaceEmbedding.employee_id.in_(visible))
+        consents = consents.where(Consent.employee_id.in_(visible))
     if key:
         query = query.where(Employee.id == key)
         consents = consents.where(Consent.employee_id == key)

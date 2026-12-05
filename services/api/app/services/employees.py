@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.workspace import audit, cipher
 from app.models import ActivityEvent, Consent, Employee, FaceEmbedding
+from app.repositories.departments import employee_department
 from app.repositories.employees import active_consent, directory, employee
 from app.schemas.employees import (
     CaptureResult,
@@ -31,6 +32,7 @@ async def save_employee(
     key: UUID | None = None,
 ) -> EmployeeView:
     consent = None
+    department = await employee_department(db, manager.org_id, data.department)
     if key:
         row = await employee(db, manager.org_id, key, lock=True)
         consent = await active_consent(db, manager.org_id, key)
@@ -38,6 +40,7 @@ async def save_employee(
         row = Employee(org_id=manager.org_id)
         db.add(row)
     row.code, row.name, row.department = data.code.upper(), data.name, data.department
+    row.department_id = department.id
     row.is_active = data.is_active if isinstance(data, EmployeeUpdate) else True
     try:
         await db.flush()

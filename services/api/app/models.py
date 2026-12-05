@@ -12,10 +12,13 @@ from sqlalchemy import (
     LargeBinary,
     Text,
     UniqueConstraint,
+    event,
+    false,
     func,
     true,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.engine import Connection
+from sqlalchemy.orm import DeclarativeBase, Mapped, Mapper, mapped_column
 
 
 class Base(DeclarativeBase):
@@ -32,9 +35,81 @@ class Organization(Base):
     )
 
 
+class Department(Base):
+    __tablename__ = "departments"
+    __table_args__ = (UniqueConstraint("org_id", "name"),)
+
+    org_id: Mapped[UUID] = mapped_column(ForeignKey("orgs.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    name: Mapped[str] = mapped_column(Text)
+
+
+class Area(Base):
+    __tablename__ = "areas"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["org_id", "department_id"], ["departments.org_id", "departments.id"]
+        ),
+        UniqueConstraint("org_id", "department_id", "name"),
+    )
+
+    org_id: Mapped[UUID] = mapped_column(primary_key=True)
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    department_id: Mapped[UUID]
+    name: Mapped[str] = mapped_column(Text)
+
+
+@event.listens_for(Organization, "after_insert")
+def initialize_department(
+    mapper: Mapper, connection: Connection, org: Organization
+) -> None:
+    defaults = {"org_id": org.id, "id": org.id, "name": "Unassigned"}
+    connection.execute(Department.__table__.insert(), defaults)
+    connection.execute(Area.__table__.insert(), {**defaults, "department_id": org.id})
+
+
+class ManagerDepartment(Base):
+    __tablename__ = "manager_departments"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["org_id", "user_id"], ["users.org_id", "users.id"], ondelete="CASCADE"
+        ),
+        ForeignKeyConstraint(
+            ["org_id", "department_id"],
+            ["departments.org_id", "departments.id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    org_id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(primary_key=True)
+    department_id: Mapped[UUID] = mapped_column(primary_key=True)
+
+
+class DepartmentAccessChange(Base):
+    __tablename__ = "department_access_changes"
+    __table_args__ = (
+        ForeignKeyConstraint(["org_id", "manager_id"], ["users.org_id", "users.id"]),
+    )
+
+    org_id: Mapped[UUID] = mapped_column(primary_key=True)
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    manager_id: Mapped[UUID]
+    restricted: Mapped[bool]
+    department_count: Mapped[int]
+    at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
 class Camera(Base):
     __tablename__ = "cameras"
-    __table_args__ = (UniqueConstraint("org_id", "id", name="uq_cameras_org_id_id"),)
+    __table_args__ = (
+        UniqueConstraint("org_id", "id", name="uq_cameras_org_id_id"),
+        ForeignKeyConstraint(["org_id", "area_id"], ["areas.org_id", "areas.id"]),
+        Index("ix_cameras_org_area", "org_id", "area_id"),
+    )
+    area_id: Mapped[UUID]
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     org_id: Mapped[UUID] = mapped_column(
@@ -60,6 +135,7 @@ class User(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True)
     org_id: Mapped[UUID] = mapped_column(ForeignKey("orgs.id", name="fk_users_org_id"))
     email: Mapped[str] = mapped_column(Text)
+    department_restricted: Mapped[bool] = mapped_column(server_default=false())
     password_hash: Mapped[str] = mapped_column(Text)
     role: Mapped[str] = mapped_column(Text)
     is_active: Mapped[bool | None] = mapped_column(Boolean, server_default=true())
@@ -98,7 +174,14 @@ class AuthSession(Base):
 
 class Employee(Base):
     __tablename__ = "employees"
-    __table_args__ = (UniqueConstraint("org_id", "code"),)
+    __table_args__ = (
+        UniqueConstraint("org_id", "code"),
+        ForeignKeyConstraint(
+            ["org_id", "department_id"], ["departments.org_id", "departments.id"]
+        ),
+        Index("ix_employees_org_department", "org_id", "department_id"),
+    )
+    department_id: Mapped[UUID]
     org_id: Mapped[UUID] = mapped_column(ForeignKey("orgs.id"), primary_key=True)
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     code: Mapped[str]
@@ -157,6 +240,10 @@ class AuditLog(Base):
 class ActivityEvent(Base):
     __tablename__ = "events"
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["org_id", "recorded_area_id"], ["areas.org_id", "areas.id"]
+        ),
+        Index("ix_events_org_area_time", "org_id", "recorded_area_id", "rule_fired_at"),
         ForeignKeyConstraint(["org_id", "camera_id"], ["cameras.org_id", "cameras.id"]),
         ForeignKeyConstraint(
             ["org_id", "employee_id"], ["employees.org_id", "employees.id"]
@@ -170,6 +257,7 @@ class ActivityEvent(Base):
     )
     org_id: Mapped[UUID] = mapped_column(ForeignKey("orgs.id"), primary_key=True)
     event_id: Mapped[UUID] = mapped_column(primary_key=True)
+    recorded_area_id: Mapped[UUID]
     camera_id: Mapped[UUID]
     employee_id: Mapped[UUID | None]
     identity_confidence: Mapped[float | None]

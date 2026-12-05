@@ -14,6 +14,7 @@ class CameraInput(BaseModel):
     )
     name: str = Field(min_length=1, max_length=100)
     source_type: SourceType
+    area_id: UUID | None = None
     source: SecretStr | None = Field(default=None, max_length=2048)
 
     @model_validator(mode="after")
@@ -68,6 +69,7 @@ class RuleDiagnostic(BaseModel):
 
 
 class CameraView(BaseModel):
+    area_id: UUID
     id: UUID
     name: str
     source_type: SourceType

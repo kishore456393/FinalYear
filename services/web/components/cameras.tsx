@@ -2,10 +2,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Camera as CameraIcon, Plus, Radio } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
+import { Departments, useDepartments } from "./departments";
 import { api, request } from "../lib/api";
 import { Badge, Empty, Modal, Notice, Skeleton } from "./workspace-ui";
 
 export type Camera = {
+  area_id: string;
   id: string;
   name: string;
   source_type: string;
@@ -36,6 +38,8 @@ function CameraEditor({
 }) {
   const [name, setName] = useState(camera?.name ?? "");
   const [type, setType] = useState(camera?.source_type ?? "file");
+  const locations = useDepartments();
+  const [area, setArea] = useState(camera?.area_id ?? "");
   const [source, setSource] = useState("");
   const [image, setImage] = useState("");
   const [error, setError] = useState("");
@@ -50,6 +54,7 @@ function CameraEditor({
     name: name || "Source test",
     source_type: type,
     source: source || null,
+    area_id: area || locations.data?.find(d => d.is_default)?.id || locations.data?.[0]?.areas[0]?.id,
   };
   async function test() {
     setError("");
@@ -95,6 +100,14 @@ function CameraEditor({
             onChange={(e) => setName(e.target.value)}
           />
         </label>
+        <label className="field">
+          Area
+          <select required value={data.area_id ?? ""} onChange={e => setArea(e.target.value)}>
+            <option value="" disabled>Select an area</option>
+            {locations.data?.map(d => <optgroup key={d.id} label={d.name}>{d.areas.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup>)}
+          </select>
+        </label>
+        {locations.error && <Notice error>{locations.error.message}</Notice>}
         <label className="field">
           Source type
           <select
@@ -225,6 +238,7 @@ export function Cameras() {
           ))}
         </div>
       )}
+      <Departments cameras={list.data ?? []} />
       {editor && (
         <CameraEditor
           camera={editor === "new" ? undefined : editor}

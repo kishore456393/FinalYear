@@ -15,6 +15,7 @@ from app.models import Camera
 from app.repositories.cameras import cameras, get_camera
 from app.schemas.cameras import CameraInput, CameraView
 from app.services.auth import ManagerIdentity
+from app.services.departments import area
 from app.services.inference_client import call_worker, worker_headers
 
 
@@ -22,6 +23,7 @@ def view(row: Camera, metrics: dict | None = None) -> CameraView:
     stats = metrics or {}
     return CameraView(
         id=row.id,
+        area_id=row.area_id,
         name=row.name,
         source_label=row.source_label,
         source_type=row.source_type,
@@ -64,11 +66,22 @@ async def save(
     data: CameraInput,
     key: UUID | None = None,
 ) -> CameraView:
+    target = (
+        await area(db, m.org_id, data.area_id or m.org_id)
+        if data.area_id or key is None
+        else None
+    )
     row = (
         await get_camera(db, m.org_id, key, True)
         if key
-        else Camera(id=uuid4(), org_id=m.org_id, last_status="offline")
+        else Camera(
+            id=uuid4(), org_id=m.org_id, area_id=m.org_id, last_status="offline"
+        )
     )
+    if target is not None and target.id != row.area_id and row.last_status != "offline":
+        raise HTTPException(409, "Stop the camera before moving it.")
+    if target is not None:
+        row.area_id = target.id
     if data.source:
         if key and row.last_status != "offline":
             await control(db, m, c, key, "stop")

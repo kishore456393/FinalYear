@@ -21,6 +21,7 @@ from app.models import (
     Organization,
 )
 from app.repositories.cameras import get_camera
+from app.repositories.departments import employee_department
 from app.repositories.events import event, listing, thresholds
 from app.schemas.events import (
     EncryptedTemplate,
@@ -113,6 +114,7 @@ async def ingest(
         employee_id=employee_id,
         identity_confidence=data.identity_confidence if employee_id else None,
         org_id=org,
+        recorded_area_id=camera.area_id,
         snapshot_key=key,
         synthetic=synthetic,
         severity="needs_review" if data.activity == "extended_interaction" else "alert",
@@ -186,6 +188,7 @@ async def seed(db: AsyncSession, m: ManagerIdentity, c: Settings) -> int:
         db.add(
             Camera(
                 id=camera_id,
+                area_id=m.org_id,
                 org_id=m.org_id,
                 name="Demo · Studio",
                 source_type="file",
@@ -198,6 +201,7 @@ async def seed(db: AsyncSession, m: ManagerIdentity, c: Settings) -> int:
     added = 0
     now = datetime.now(UTC).replace(second=0, microsecond=0)
     demo_ids = []
+    department = await employee_department(db, m.org_id, "Synthetic fixtures")
     for alias in ("Aster", "Birch", "Cedar"):
         key = uuid5(m.org_id, "demo.employee." + alias)
         if not await db.get(Employee, (m.org_id, key)):
@@ -208,6 +212,7 @@ async def seed(db: AsyncSession, m: ManagerIdentity, c: Settings) -> int:
                     code="DEMO-" + key.hex[:10],
                     name="Demo · " + alias,
                     department="Synthetic fixtures",
+                    department_id=department.id,
                     is_active=False,
                 )
             )
