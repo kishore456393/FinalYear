@@ -17,6 +17,7 @@ const examples: Record<string, string> = {
   phone_region_ratio: "Extra margin around a detected phone box. For example, 0.12 adds 12% of the person's height when checking the hand or face.",
   phone_k: "Each unit requires 0.3 seconds of overlap. For example, 4 requires 1.2 seconds.",
   phone_m: "Each unit spans 0.3 seconds. For example, 6 uses the last 1.8 seconds.",
+  face_unverified_seconds: "Seconds to keep a verified name on the same track after the last confident face match. For example, 15 lets someone briefly turn away.",
   face_match_threshold: "Lowest face similarity that can count toward a match. For example, 0.35 rejects scores below 0.35.",
 };
 type Field = [
@@ -63,6 +64,7 @@ const groups: { title: string; fields: Field[] }[] = [
       ["phone_k", "Required phone overlap (0.3 s units)", 1, 30, 1],
       ["phone_m", "Phone evidence window (0.3 s units)", 1, 30, 1],
       ["face_match_threshold", "Minimum face similarity", 0.1, 0.99, 0.01],
+      ["face_unverified_seconds", "Unverified after (seconds)", 3, 60, 1],
     ],
   },
 ];

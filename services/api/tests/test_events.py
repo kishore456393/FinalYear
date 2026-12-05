@@ -100,3 +100,26 @@ def test_demo_data_repeatable_and_labelled(
     rows = client.get("/events").json()
     assert all(e["synthetic"] for e in rows)
     assert any(e["identity"].startswith("Demo") for e in rows)
+
+
+def test_identity_grace_setting_persists_and_reaches_worker(
+    workspace: tuple[TestClient, ManagerIdentity, ManagerIdentity],
+) -> None:
+    client, _, other = workspace
+    assert client.get("/settings").json()["face_unverified_seconds"] == 15
+    assert (
+        client.patch("/settings", json={"face_unverified_seconds": 2}).status_code
+        == 422
+    )
+    assert (
+        client.patch("/settings", json={"face_unverified_seconds": 20}).status_code
+        == 200
+    )
+    assert client.get("/settings").json()["face_unverified_seconds"] == 20
+    worker = {
+        "X-Service-Token": client.app.state.config.api_service_token.get_secret_value()
+    }
+    response = client.get("/internal/embeddings", headers=worker)
+    assert response.json()["thresholds"]["face_unverified_seconds"] == 20
+    client.app.dependency_overrides[manager_guard] = lambda: other
+    assert client.get("/settings").json()["face_unverified_seconds"] == 15

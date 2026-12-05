@@ -104,3 +104,5 @@ After the demo, use the [target production design](ARCHITECTURE.md#target-produc
 - **Before production** — Larger compromised-password list.
 
 - Activity timing presets, short-gap retention and upper-body phone detection implemented. Verify alerts on labelled recordings.
+
+- Added a configurable face re-verification timeout for stable track labels.

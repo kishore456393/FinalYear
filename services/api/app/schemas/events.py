@@ -20,6 +20,7 @@ class Thresholds(BaseModel):
     phone_k: int = Field(default=4, ge=1, le=30)
     phone_m: int = Field(default=6, ge=1, le=30)
     cooldown_seconds: float = Field(default=20, ge=1, le=3600)
+    face_unverified_seconds: int = Field(default=15, ge=3, le=60)
     face_match_threshold: float = Field(default=0.35, ge=0.1, le=0.99)
 
     @model_validator(mode="after")

@@ -35,6 +35,8 @@ class Identity:
     best_score: float | None = None
     candidate_score: float = 0
     next_sample: float = 0
+    last_seen: float = 0
+    last_confirmed: float = 0
 
     def observe(self, key: str | None, score: float, required: int) -> None:
         self.best_score = max(
@@ -64,11 +66,15 @@ class TrackIdentities:
     def __init__(self) -> None:
         self.tracks: dict[int, Identity] = {}
 
-    def retain(self, keys: set[int], eligible: set[str]) -> None:
+    def retain(
+        self, keys: set[int], eligible: set[str], *, now: float, max_gap: float
+    ) -> None:
         self.tracks = {
             k: v
             for k, v in self.tracks.items()
-            if k in keys
+            if now - v.last_seen <= max_gap
             and (not v.employee or v.employee in eligible)
             and (not v.candidate or v.candidate in eligible)
         }
+        for key in self.tracks.keys() & keys:
+            self.tracks[key].last_seen = now

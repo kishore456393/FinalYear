@@ -113,7 +113,8 @@ class Session:
                 if self.thresholds != data["thresholds"]:
                     self.rules = Rules()
                 if (
-                    self.thresholds != data["thresholds"]
+                    self.thresholds.get("face_match_threshold")
+                    != data["thresholds"].get("face_match_threshold")
                     or self.templates != data["templates"]
                 ):
                     self.ids = TrackIdentities()
@@ -123,11 +124,20 @@ class Session:
                 self.templates = []
                 self.refresh_at = now + self.config.retry_feed_seconds
         names = {item["employee_id"]: item["name"] for item in self.templates}
-        self.ids.retain({t.key for t in tracks}, set(names))
+        unverified_after = self.thresholds.get("face_unverified_seconds", 15)
+        self.ids.retain(
+            {t.key for t in tracks},
+            set(names),
+            now=now,
+            max_gap=self.config.max_frame_gap,
+        )
         labels = {}
         for track in tracks:
-            state = self.ids.tracks.setdefault(track.key, Identity())
+            state = self.ids.tracks.setdefault(track.key, Identity(last_seen=now))
+            if state.employee and now - state.last_confirmed >= unverified_after:
+                state = self.ids.tracks[track.key] = Identity(last_seen=now)
             if self.templates and now >= state.next_sample:
+                key, score = None, 0.0
                 x, y, r, b = track.box
                 try:
                     crop = frame[max(y, 0) : max(b, 0), max(x, 0) : max(r, 0)]
@@ -139,14 +149,16 @@ class Session:
                             self.thresholds["face_match_threshold"],
                             self.config.match_margin,
                         )
-                        state.observe(key, score, self.config.identity_votes)
                 except (ValueError, RuntimeError, OSError):
-                    state.observe(None, 0, self.config.identity_votes)
-                state.next_sample = now + (
-                    self.config.recheck_seconds
-                    if state.employee
-                    else self.config.sample_seconds
-                )
+                    pass
+                state.observe(key, score, self.config.identity_votes)
+                if key and state.employee == key:
+                    state.last_confirmed = now
+                    state.next_sample = now + min(
+                        self.config.recheck_seconds, unverified_after / 2
+                    )
+                else:
+                    state.next_sample = now + self.config.sample_seconds
             if state.employee:
                 labels[track.key] = names[state.employee]
         hits = (
