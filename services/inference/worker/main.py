@@ -43,8 +43,9 @@ def create_app(config: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         publisher.thread.start()
         yield
-        if cameras.current:
-            await run_in_threadpool(cameras.stop, cameras.current.key)
+        for camera in reversed(cameras.snapshots()):
+            await run_in_threadpool(cameras.stop, camera.key)
+        cameras.budget.executor.shutdown()
         publisher.stop.set()
         await run_in_threadpool(publisher.thread.join, 5)
 
@@ -66,8 +67,12 @@ def create_app(config: Settings | None = None) -> FastAPI:
 
     @app.get("/metrics")
     def metrics() -> dict:
-        camera = cameras.current
-        return {"cameras": {str(camera.key): asdict(camera.metrics)} if camera else {}}
+        return {
+            "cameras": {
+                str(camera.key): asdict(camera.metrics)
+                for camera in cameras.snapshots()
+            }
+        }
 
     @app.post("/embed")
     async def embed(request: Request) -> dict:
@@ -109,9 +114,9 @@ def create_app(config: Settings | None = None) -> FastAPI:
 
     @app.post("/templates/refresh/{org}", status_code=204)
     def refresh_templates(org: UUID) -> None:
-        camera = cameras.current
-        if camera and camera.org == org:
-            camera.refresh_templates.set()
+        for camera in cameras.snapshots():
+            if camera.org == org:
+                camera.refresh_templates.set()
 
     @app.post("/sources/test")
     def test(source: Source) -> Response:
@@ -127,10 +132,10 @@ def create_app(config: Settings | None = None) -> FastAPI:
     @app.post("/cameras/{key}/start")
     def start(key: UUID, data: Start) -> dict:
         try:
-            cameras.start(key, data.org_id, data)
+            status = cameras.start(key, data.org_id, data)
         except ValueError:
             raise HTTPException(409, "Stop the active camera first.") from None
-        return {"status": "starting"}
+        return {"status": status}
 
     @app.post("/cameras/{key}/stop")
     def stop(key: UUID) -> dict:
@@ -142,8 +147,8 @@ def create_app(config: Settings | None = None) -> FastAPI:
 
     @app.get("/cameras/{key}/mjpeg")
     def mjpeg(key: UUID) -> StreamingResponse:
-        camera = cameras.current
-        if camera is None or camera.key != key:
+        camera = cameras.get(key)
+        if camera is None or camera.metrics.status == "waiting":
             raise HTTPException(404, "Camera offline.")
 
         async def frames() -> AsyncIterator[bytes]:

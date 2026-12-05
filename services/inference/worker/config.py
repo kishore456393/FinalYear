@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     phone_weights: str = "yolo11n.pt"
     face_model: str = "buffalo_s"
     target_fps: int = Field(default=10, ge=1, le=15)
+    minimum_camera_fps: int = Field(default=2, ge=1, le=15)
+    active_camera_cap: int = Field(default=6, ge=1, le=64)
     image_size: int = Field(default=640, ge=160, le=960)
     device: str = "auto"
     phone_image_size: int = Field(default=960, ge=640, le=1536)

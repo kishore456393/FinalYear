@@ -23,3 +23,13 @@ class DepartmentView(LocationName):
 class MoveCamera(BaseModel):
     model_config = ConfigDict(extra="forbid")
     area_id: UUID
+
+
+class DepartmentCameraStatus(BaseModel):
+    camera_id: UUID
+    status: str
+
+
+class DepartmentStatus(BaseModel):
+    department_id: UUID
+    cameras: list[DepartmentCameraStatus]

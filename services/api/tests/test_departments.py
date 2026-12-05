@@ -99,3 +99,46 @@ def test_location_validation_and_deletion(
     assert client.delete(f"/departments/{dept}").status_code == 204
     assert client.delete(f"/departments/{manager.org_id}").status_code == 409
     assert client.delete(f"/areas/{uuid4()}").status_code == 404
+
+
+def test_department_start_stop_scope(
+    workspace: tuple[TestClient, ManagerIdentity, ManagerIdentity], monkeypatch
+) -> None:
+    from unittest.mock import AsyncMock
+
+    import httpx
+
+    client, _, other = workspace
+    group = client.post("/departments", json={"name": "Shop"}).json()["id"]
+    room = client.post(f"/departments/{group}/areas", json={"name": "Front"}).json()[
+        "id"
+    ]
+    data = {
+        "name": "Front A",
+        "area_id": room,
+        "source_type": "rtsp",
+        "source": "rtsp://fixture:private@localhost/stream",
+    }
+    keys = {client.post("/cameras", json=data).json()["id"] for _ in range(2)}
+    worker = AsyncMock(return_value=httpx.Response(200, json={"status": "starting"}))
+    monkeypatch.setattr("app.services.cameras.call_worker", worker)
+    path = f"/departments/{group}"
+    for action in ("start", "stop"):
+        response = client.post(path + "/" + action)
+        assert response.status_code == 200 and "private" not in response.text
+        assert {c["camera_id"] for c in response.json()["cameras"]} == keys
+    assert worker.await_count == 4
+    assert client.post(path + "/invalid").status_code == 422
+    client.app.dependency_overrides[manager_guard] = lambda: other
+    assert client.post(path + "/start").status_code == 404
+    del client.app.dependency_overrides[manager_guard]
+    assert (
+        client.post(
+            path + "/stop",
+            headers={
+                "Origin": client.app.state.config.frontend_origin,
+                "X-CSRF-Protection": "1",
+            },
+        ).status_code
+        == 401
+    )

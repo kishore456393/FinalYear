@@ -1,10 +1,18 @@
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter
 
-from app.core.workspace import Manager, ManagerDatabase
-from app.schemas.departments import AreaView, DepartmentView, LocationName, MoveCamera
+from app.core.workspace import Config, Manager, ManagerDatabase
+from app.schemas.departments import (
+    AreaView,
+    DepartmentStatus,
+    DepartmentView,
+    LocationName,
+    MoveCamera,
+)
 from app.services import departments as service
+from app.services.cameras import control_department
 
 router = APIRouter()
 
@@ -53,3 +61,14 @@ async def delete_area(key: UUID, db: ManagerDatabase, m: Manager) -> None:
 @router.patch("/cameras/{key}/area", status_code=204)
 async def move(key: UUID, data: MoveCamera, db: ManagerDatabase, m: Manager) -> None:
     await service.move(db, m, key, data.area_id)
+
+
+@router.post("/departments/{key}/{action}")
+async def control(
+    key: UUID,
+    action: Literal["start", "stop"],
+    db: ManagerDatabase,
+    m: Manager,
+    c: Config,
+) -> DepartmentStatus:
+    return await control_department(db, m, c, key, action)

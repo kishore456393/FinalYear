@@ -7,15 +7,17 @@ import httpx
 from cryptography.fernet import InvalidToken
 from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.workspace import audit, cipher
-from app.models import Camera
+from app.models import Area, Camera
 from app.repositories.cameras import cameras, get_camera
 from app.schemas.cameras import CameraInput, CameraView
+from app.schemas.departments import DepartmentCameraStatus, DepartmentStatus
 from app.services.auth import ManagerIdentity
-from app.services.departments import area
+from app.services.departments import area, department
 from app.services.inference_client import call_worker, worker_headers
 
 
@@ -143,3 +145,31 @@ async def live(c: Settings, key: UUID, expires: int) -> StreamingResponse:
         media_type="multipart/x-mixed-replace; boundary=frame",
         headers={"Cache-Control": "private, no-store"},
     )
+
+
+async def control_department(
+    db: AsyncSession, m: ManagerIdentity, c: Settings, key: UUID, action: str
+) -> DepartmentStatus:
+    await department(db, m.org_id, key)
+    ids = await db.scalars(
+        select(Camera.id)
+        .join(Area, (Area.org_id == Camera.org_id) & (Area.id == Camera.area_id))
+        .where(
+            Camera.org_id == m.org_id,
+            Area.department_id == key,
+            Camera.is_active.is_(True),
+        )
+        .order_by(Camera.id)
+    )
+    results = []
+    for camera_id in ids:
+        try:
+            camera = await control(db, m, c, camera_id, action)
+            status = camera.status
+        except HTTPException as error:
+            if error.status_code not in (409, 503):
+                raise
+            status = "error"
+        results.append(DepartmentCameraStatus(camera_id=camera_id, status=status))
+    audit(db, m, "department." + action, key)
+    return DepartmentStatus(department_id=key, cameras=results)
