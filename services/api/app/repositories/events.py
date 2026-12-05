@@ -5,9 +5,9 @@ from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import ActivityEvent as Event
-from app.models import Camera, Employee, RuleSettings
+from app.models import Camera, Employee, EventCameraView, RuleSettings
 from app.repositories.scope import visible_areas
-from app.schemas.events import EventView, Thresholds
+from app.schemas.events import EventView, EvidenceView, Thresholds
 
 
 async def thresholds(db: AsyncSession, org: UUID) -> Thresholds:
@@ -52,15 +52,58 @@ async def listing(
     rows = await db.execute(
         q.order_by(Event.rule_fired_at.desc(), Event.event_id.desc())
     )
+    records = rows.all()
+    views: dict[UUID, list[EvidenceView]] = {}
+    view_query = (
+        select(EventCameraView, Camera.name)
+        .join(
+            Camera,
+            (Camera.org_id == EventCameraView.org_id)
+            & (Camera.id == EventCameraView.camera_id),
+        )
+        .where(
+            EventCameraView.org_id == org,
+            EventCameraView.event_id.in_([row.event_id for row, _, _ in records]),
+            EventCameraView.area_id.in_(visible_areas(db, org)),
+        )
+        .order_by(EventCameraView.is_primary.desc(), EventCameraView.view_id)
+    )
+    for item, name in await db.execute(view_query):
+        views.setdefault(item.event_id, []).append(
+            EvidenceView(
+                view_id=item.view_id,
+                camera_id=item.camera_id,
+                camera=name,
+                clarity_score=item.clarity_score,
+                is_primary=item.is_primary,
+                available=item.snapshot_key is not None,
+            )
+        )
     return [
         EventView(
+            views=views.get(row.event_id, []),
             **{
                 k: getattr(row, k)
                 for k in EventView.model_fields
-                if k not in {"identity", "camera"}
+                if k not in {"identity", "camera", "views"}
             },
             camera=camera,
             identity=name or "Unidentified",
         )
-        for row, camera, name in rows
+        for row, camera, name in records
     ]
+
+
+async def supporting_view(db: AsyncSession, org: UUID, key: UUID) -> EventCameraView:
+    view = await db.scalar(
+        select(EventCameraView).where(
+            EventCameraView.org_id == org,
+            EventCameraView.view_id == key,
+            EventCameraView.snapshot_key.is_not(None),
+            EventCameraView.area_id.in_(visible_areas(db, org)),
+        )
+    )
+    if view is None:
+        raise HTTPException(404, "View unavailable.")
+    await event(db, org, view.event_id)
+    return view

@@ -2,6 +2,8 @@
 
 ## In progress
 
+- M4 event views, proof scoring and fusion are in progress on feat/multi-camera. Migration 0011 passed on disposable PostgreSQL. Station mapping for unidentified tracks is pending.
+
 - Employee deletion releases the code and unlinks retained events. The edit drawer manages individual captures by pose and quality. Removal and profile edits request an inference refresh.
 
 - The closed-site build shows clear media to authorized managers and audits live stream starts and snapshot requests. See [the site policy](PRIVACY.md#closed-site-video-policy).

@@ -14,6 +14,7 @@ class Thresholds(BaseModel):
     resting_seconds: float = Field(default=30, ge=1, le=3600)
     phone_seconds: float = Field(default=3, ge=3, le=120)
     interaction_seconds: float = Field(default=90, ge=1, le=3600)
+    fusion_window_seconds: float = Field(default=5, ge=0, le=60)
     motion_ratio: float = Field(default=0.045, ge=0.005, le=0.5)
     interaction_distance: float = Field(default=1.1, ge=0.1, le=4)
     phone_region_ratio: float = Field(default=0.12, ge=0.01, le=0.5)
@@ -43,6 +44,8 @@ class TemplateFeed(BaseModel):
 
 
 class EventInput(BaseModel):
+    clarity_score: float = Field(default=0, ge=0, le=1)
+    station_id: UUID | None = None
     model_config = ConfigDict(extra="forbid")
     event_id: UUID
     camera_id: UUID
@@ -61,7 +64,17 @@ class EventInput(BaseModel):
         return self
 
 
+class EvidenceView(BaseModel):
+    view_id: UUID
+    camera_id: UUID
+    camera: str
+    clarity_score: float
+    is_primary: bool
+    available: bool
+
+
 class EventView(BaseModel):
+    views: list[EvidenceView] = Field(default_factory=list)
     event_id: UUID
     camera_id: UUID
     camera: str

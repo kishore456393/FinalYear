@@ -12,6 +12,7 @@ export const activities: Record<string, string> = {
   extended_interaction: "Extended interaction",
 };
 export type ActivityEvent = {
+  views?: {view_id:string;camera:string;is_primary:boolean;available:boolean}[];
   event_id: string;
   camera_id: string;
   camera: string;
@@ -39,11 +40,11 @@ export const dateTime = (value: string) =>
     dateStyle: "medium",
     timeStyle: "short",
   });
-export function Snapshot({ row, thumbnail = false }: { row: ActivityEvent; thumbnail?: boolean }) {
+export function Snapshot({ row, thumbnail = false, viewId }: { row: ActivityEvent; thumbnail?: boolean; viewId?:string }) {
   const grant = useQuery({
-    queryKey: ["snapshot", row.event_id],
+    queryKey: ["snapshot", row.event_id, viewId ?? row.camera_id],
     queryFn: () =>
-      api<{ url: string }>("events/" + row.event_id + "/evidence-url", {
+      api<{ url: string }>("events/" + (viewId ? "views/"+viewId : row.event_id) + "/evidence-url", {
         method: "POST",
       }),
     staleTime: 0,
@@ -161,6 +162,7 @@ export function EventDetail({
         <div className="evidence">
           <Snapshot row={row} />
         </div>
+        {row.views?.some(v=>!v.is_primary) && <section aria-label="Supporting camera views"><h3>Supporting views</h3><div className="toolbar">{row.views.filter(v=>!v.is_primary).map(v=><figure key={v.view_id}>{v.available ? <Snapshot row={row} viewId={v.view_id} thumbnail/> : <span>Snapshot expired</span>}<figcaption>{v.camera}</figcaption></figure>)}</div></section>}
         <Badge>
           {row.severity === "needs_review" ? "Needs review" : "Alert"} ·{" "}
           {row.status}

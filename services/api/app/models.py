@@ -15,6 +15,7 @@ from sqlalchemy import (
     event,
     false,
     func,
+    text,
     true,
 )
 from sqlalchemy.engine import Connection
@@ -277,3 +278,35 @@ class RuleSettings(Base):
     __tablename__ = "rule_settings"
     org_id: Mapped[UUID] = mapped_column(ForeignKey("orgs.id"), primary_key=True)
     thresholds: Mapped[dict] = mapped_column(JSON)
+
+
+class EventCameraView(Base):
+    __tablename__ = "event_views"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["org_id", "event_id"], ["events.org_id", "events.event_id"]
+        ),
+        ForeignKeyConstraint(["org_id", "camera_id"], ["cameras.org_id", "cameras.id"]),
+        ForeignKeyConstraint(["org_id", "area_id"], ["areas.org_id", "areas.id"]),
+        UniqueConstraint("org_id", "event_id", "camera_id"),
+        CheckConstraint("clarity_score BETWEEN 0 AND 1"),
+        Index(
+            "uq_event_primary",
+            "org_id",
+            "event_id",
+            unique=True,
+            sqlite_where=text("is_primary"),
+            postgresql_where=text("is_primary"),
+        ),
+    )
+
+    org_id: Mapped[UUID] = mapped_column(primary_key=True)
+    view_id: Mapped[UUID] = mapped_column(primary_key=True)
+    event_id: Mapped[UUID]
+    camera_id: Mapped[UUID]
+    area_id: Mapped[UUID]
+    station_id: Mapped[UUID | None]
+    snapshot_key: Mapped[str | None]
+    clarity_score: Mapped[float]
+    is_primary: Mapped[bool]
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

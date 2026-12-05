@@ -113,6 +113,26 @@ def main() -> None:
                     migrate("downgrade", "0009")
                     if sql("SELECT count(*) FROM cameras WHERE name='Legacy'") != "1":
                         raise RuntimeError("Downgrade lost legacy camera")
+            sql(
+                "INSERT INTO events(org_id,event_id,camera_id,recorded_area_id,activity,severity,"
+                "started_at,ended_at,rule_fired_at,confidence,status,snapshot_key,synthetic) "
+                "SELECT org_id,gen_random_uuid(),id,area_id,'resting','alert',now(),now(),now(),"
+                "0.9,'new','fixture',false FROM cameras"
+            )
+            for direction, target in (
+                ("upgrade", "0011"),
+                ("downgrade", "0010"),
+                ("upgrade", "0011"),
+            ):
+                migrate(direction, target)
+                if (
+                    target == "0011"
+                    and sql(
+                        "SELECT count(*) FROM event_views WHERE is_primary AND view_id=event_id"
+                    )
+                    != "1"
+                ):
+                    raise RuntimeError("Legacy event view backfill failed")
         finally:
             compose("down")
         print("Upgrade, legacy backfill, downgrade and re-upgrade passed.")

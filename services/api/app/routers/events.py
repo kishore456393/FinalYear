@@ -9,7 +9,7 @@ from starlette.datastructures import UploadFile
 
 from app.core.workspace import Config, Database, Manager, ManagerDatabase, audit
 from app.models import RuleSettings
-from app.repositories.events import event, listing, thresholds
+from app.repositories.events import event, listing, supporting_view, thresholds
 from app.repositories.scope import require_site
 from app.repositories.setup import saved_org_id
 from app.schemas.cameras import MediaGrant
@@ -122,3 +122,31 @@ async def snapshot(
 async def demo(db: ManagerDatabase, m: Manager, c: Config) -> dict[str, int]:
     require_site(db)
     return {"added": await seed(db, m, c)}
+
+
+@router.post("/events/views/{key}/evidence-url")
+async def view_grant(
+    key: UUID, db: ManagerDatabase, m: Manager, c: Config
+) -> MediaGrant:
+    await supporting_view(db, m.org_id, key)
+    return issue(db, m, c, "view", key)
+
+
+@router.get("/media/view/{key}")
+async def supporting_snapshot(
+    key: UUID, ticket: str, db: ManagerDatabase, m: Manager, c: Config
+) -> FileResponse:
+    view = await supporting_view(db, m.org_id, key)
+    verify(m, c, "view", key, ticket)
+    path = c.evidence_dir / view.snapshot_key
+    if not path.is_file():
+        raise HTTPException(404, "Snapshot unavailable.")
+    audit(db, m, "media.view.supporting", key)
+    return FileResponse(
+        path,
+        media_type="image/png" if path.suffix == ".png" else "image/jpeg",
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

@@ -14,9 +14,11 @@ from app.core.config import Settings
 from app.core.workspace import audit
 from app.models import (
     ActivityEvent,
+    Area,
     Camera,
     Consent,
     Employee,
+    EventCameraView,
     FaceEmbedding,
     Organization,
 )
@@ -92,8 +94,12 @@ async def ingest(
     image: bytes,
     synthetic: bool = False,
 ) -> UUID:
+    # Serialize candidate selection and replay checks across this site's cameras.
+    await db.scalar(
+        select(Organization.id).where(Organization.id == org).with_for_update()
+    )
     camera = await get_camera(db, org, data.camera_id, True)
-    existing = await db.get(ActivityEvent, (org, data.event_id))
+    existing = await db.get(EventCameraView, (org, data.event_id))
     if existing:
         if existing.camera_id != camera.id:
             raise HTTPException(409, "Event identifier conflict.")
@@ -109,17 +115,114 @@ async def ingest(
                 raise
             employee_id = None
     key = f"{org}/{data.event_id}." + ("png" if synthetic else "jpg")
-    row = ActivityEvent(
-        **data.model_dump(exclude={"employee_id", "identity_confidence"}),
-        employee_id=employee_id,
-        identity_confidence=data.identity_confidence if employee_id else None,
-        org_id=org,
-        recorded_area_id=camera.area_id,
-        snapshot_key=key,
-        synthetic=synthetic,
-        severity="needs_review" if data.activity == "extended_interaction" else "alert",
+    room = await db.get(Area, (org, camera.area_id))
+    window = (await thresholds(db, org)).fusion_window_seconds
+    row = None
+    if window and (employee_id or data.station_id):
+        delta = timedelta(seconds=window)
+        other_view = (
+            select(EventCameraView.view_id)
+            .where(
+                EventCameraView.org_id == org,
+                EventCameraView.event_id == ActivityEvent.event_id,
+                EventCameraView.camera_id == camera.id,
+            )
+            .exists()
+        )
+        same_station = (
+            select(EventCameraView.view_id)
+            .where(
+                EventCameraView.org_id == org,
+                EventCameraView.event_id == ActivityEvent.event_id,
+                EventCameraView.station_id == data.station_id,
+            )
+            .exists()
+        )
+        subject = (
+            ActivityEvent.employee_id == employee_id if employee_id else same_station
+        )
+        if data.station_id and employee_id:
+            subject = subject | (ActivityEvent.employee_id.is_(None) & same_station)
+        candidates = (
+            select(ActivityEvent)
+            .join(
+                Area,
+                (Area.org_id == ActivityEvent.org_id)
+                & (Area.id == ActivityEvent.recorded_area_id),
+            )
+            .where(
+                ActivityEvent.org_id == org,
+                Area.department_id == room.department_id,
+                ActivityEvent.activity == data.activity,
+                ActivityEvent.deleted_at.is_(None),
+                ActivityEvent.synthetic == synthetic,
+                ActivityEvent.started_at.between(
+                    data.started_at - delta, data.started_at + delta
+                ),
+                subject,
+                ~other_view,
+            )
+            .with_for_update()
+        )
+        matches = list(await db.scalars(candidates.limit(2)))
+        if len(matches) == 1:
+            row = matches[0]
+    primary = row is None
+    if row is None:
+        row = ActivityEvent(
+            **data.model_dump(
+                exclude={
+                    "employee_id",
+                    "identity_confidence",
+                    "station_id",
+                    "clarity_score",
+                }
+            ),
+            employee_id=employee_id,
+            identity_confidence=data.identity_confidence if employee_id else None,
+            org_id=org,
+            recorded_area_id=camera.area_id,
+            snapshot_key=key,
+            synthetic=synthetic,
+            severity="needs_review"
+            if data.activity == "extended_interaction"
+            else "alert",
+        )
+        db.add(row)
+        await db.flush()
+    else:
+        previous = (
+            await db.scalars(
+                select(EventCameraView).where(
+                    EventCameraView.org_id == org,
+                    EventCameraView.event_id == row.event_id,
+                    EventCameraView.is_primary,
+                )
+            )
+        ).one()
+        if data.clarity_score > previous.clarity_score:
+            previous.is_primary = False
+            await db.flush()
+            row.snapshot_key = key
+            row.camera_id = camera.id
+            primary = True
+        if employee_id and row.employee_id is None:
+            row.employee_id = employee_id
+            row.identity_confidence = data.identity_confidence
+    db.add(
+        EventCameraView(
+            org_id=org,
+            view_id=data.event_id,
+            event_id=row.event_id,
+            camera_id=camera.id,
+            area_id=camera.area_id,
+            station_id=data.station_id,
+            snapshot_key=key,
+            clarity_score=data.clarity_score,
+            is_primary=primary,
+            captured_at=data.rule_fired_at,
+        )
     )
-    db.add(row)
     await db.flush()
     write_snapshot(c.evidence_dir / key, image)
     return row.event_id
