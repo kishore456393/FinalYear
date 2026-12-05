@@ -1,6 +1,7 @@
 """Benchmark simultaneous file cameras using the installed demo weights and a temporary scene."""
 
 import json
+import subprocess
 from pathlib import Path
 from secrets import token_urlsafe
 from tempfile import TemporaryDirectory
@@ -9,12 +10,28 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import cv2
+import numpy as np
 import torch
-import ultralytics
 from worker.cameras import Cameras
 from worker.config import Settings
 from worker.events import Publisher
 from worker.vision import Faces, Source
+
+
+def device_memory() -> int:
+    result = subprocess.run(
+        [
+            "nvidia-smi",
+            "--id=0",
+            "--query-gpu=memory.used",
+            "--format=csv,noheader,nounits",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=5,
+    )
+    return int(result.stdout.strip())
 
 
 def main() -> None:
@@ -26,8 +43,13 @@ def main() -> None:
     )
     org = uuid4()
     cameras = Cameras(config, Faces(config), Publisher(config))
-    frame = cv2.imread(str(Path(ultralytics.__file__).parent / "assets" / "bus.jpg"))
-    frame = cv2.resize(frame, (480, 640))
+    frame = np.full((640, 480, 3), 185, dtype=np.uint8)
+    for x in (80, 180, 280, 380):
+        cv2.circle(frame, (x, 160), 25, (70, 80, 95), -1)
+        cv2.rectangle(frame, (x - 24, 188), (x + 24, 312), (110, 70, 50), -1)
+        for offset in (-14, 14):
+            cv2.line(frame, (x + offset, 310), (x + offset * 2, 415), (60, 60, 65), 14)
+    baseline = device_memory()
     with (
         TemporaryDirectory() as temp,
         patch(
@@ -59,7 +81,10 @@ def main() -> None:
                 start = monotonic()
                 initial = [w.metrics.frames for w in workers]
                 torch.cuda.reset_peak_memory_stats()
-                sleep(12)
+                samples = []
+                while monotonic() - start < 12:
+                    samples.append(device_memory())
+                    sleep(0.25)
                 elapsed = monotonic() - start
                 rates = [
                     round((w.metrics.frames - n) / elapsed, 2)
@@ -71,6 +96,9 @@ def main() -> None:
                     json.dumps(
                         {
                             "cameras": target,
+                            "gpu_baseline_mib": baseline,
+                            "device_peak_mib": max(samples),
+                            "tracks": [w.metrics.tracks for w in workers],
                             "fps": rates,
                             "total_fps": round(sum(rates), 2),
                             "peak_reserved_mib": round(
