@@ -76,10 +76,17 @@ async def change(
 
 @router.get("/media/live/{key}")
 async def stream(
-    key: UUID, ticket: str, m: Manager, db: ManagerDatabase, c: Config
+    key: UUID,
+    ticket: str,
+    m: Manager,
+    db: ManagerDatabase,
+    c: Config,
+    tile: bool = False,
 ) -> StreamingResponse:
     await get_camera(db, m.org_id, key)
     expires = verify(m, c, "live", key, ticket)
-    response = await live(c, key, expires)
+    response = (
+        await live(c, key, expires, True) if tile else await live(c, key, expires)
+    )
     audit(db, m, "media.view.live", key)
     return response

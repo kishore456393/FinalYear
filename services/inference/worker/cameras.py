@@ -46,18 +46,24 @@ class CameraWorker:
         self.refresh_templates = Event()
         self.changed = Condition()
         self.metrics = Metrics()
+        self.tile: bytes | None = None
+        self.tile_at = 0.0
+        self.tile_sequence = 0
         self.latest: bytes | None = None
         self.thread = Thread(target=self.run, daemon=True)
 
-    def next_frame(self, sequence: int) -> tuple[int, bytes | None]:
+    def next_frame(self, sequence: int, tile: bool = False) -> tuple[int, bytes | None]:
         with self.changed:
             self.changed.wait_for(
-                lambda: self.stop.is_set() or self.metrics.frames > sequence, timeout=2
+                lambda: (
+                    self.stop.is_set()
+                    or (self.tile_sequence if tile else self.metrics.frames) > sequence
+                ),
+                timeout=2,
             )
-            return (
-                self.metrics.frames,
-                self.latest if self.metrics.frames > sequence else None,
-            )
+            current = self.tile_sequence if tile else self.metrics.frames
+            image = self.tile if tile else self.latest
+            return current, image if current > sequence else None
 
     def run(self) -> None:
         delay = 1.0
@@ -71,7 +77,7 @@ class CameraWorker:
                 delay = 1.0
             except (OSError, ValueError, RuntimeError, ImportError, cv2.error):
                 self.metrics.status = "error"
-                self.latest = None
+                self.latest = self.tile = None
                 self.metrics.fps = 0
                 self.metrics.reconnects += 1
             finally:
@@ -134,7 +140,20 @@ class CameraWorker:
             names, hits = session.analyze(
                 start, frame, tracks, phones, rule_time=timestamp
             )
-            output = jpeg(annotate(frame, tracks, names))
+            annotated = annotate(frame, tracks, names)
+            output = jpeg(annotated)
+            tile = None
+            if start >= self.tile_at:
+                height, width = annotated.shape[:2]
+                tw = min(width, self.config.tile_width)
+                tile = jpeg(
+                    cv2.resize(
+                        annotated,
+                        (tw, max(1, round(height * tw / width))),
+                        interpolation=cv2.INTER_AREA,
+                    )
+                )
+                self.tile_at = start + 1 / self.config.tile_fps
             if hits:
                 # The manager can correct or withdraw a database identity later.
                 snapshot = jpeg(annotate(frame, tracks, None))
@@ -143,6 +162,9 @@ class CameraWorker:
             elapsed = monotonic() - start
             with self.changed:
                 self.latest = output
+                if tile is not None:
+                    self.tile = tile
+                    self.tile_sequence += 1
                 self.metrics.status = "online"
                 self.metrics.frames += 1
                 self.metrics.tracks = len(tracks)

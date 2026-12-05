@@ -116,12 +116,19 @@ async def control(
     return view(row, {"status": row.last_status})
 
 
-async def live(c: Settings, key: UUID, expires: int) -> StreamingResponse:
+async def live(
+    c: Settings, key: UUID, expires: int, tile: bool = False
+) -> StreamingResponse:
     headers = worker_headers(c)
     client = httpx.AsyncClient(base_url=c.inference_url, timeout=10, trust_env=False)
     try:
         response = await client.send(
-            client.build_request("GET", f"/cameras/{key}/mjpeg", headers=headers),
+            client.build_request(
+                "GET",
+                f"/cameras/{key}/mjpeg",
+                params={"tile": str(tile).lower()},
+                headers=headers,
+            ),
             stream=True,
         )
         response.raise_for_status()

@@ -223,13 +223,13 @@ export function Cameras() {
                   onClick={() =>
                     change(
                       c,
-                      ["online", "starting", "error"].includes(c.status)
+                      ["online", "starting", "error", "waiting"].includes(c.status)
                         ? "stop"
                         : "start",
                     )
                   }
                 >
-                  {["online", "starting", "error"].includes(c.status)
+                  {["online", "starting", "error", "waiting"].includes(c.status)
                     ? "Stop"
                     : "Start"}
                 </button>
@@ -253,7 +253,7 @@ export function Cameras() {
   );
 }
 
-export function Feed({ camera, debug = false }: { camera: Camera; debug?: boolean }) {
+export function Feed({ camera, debug = false, tile = false }: { camera: Camera; debug?: boolean; tile?: boolean }) {
   const [showRules, setShowRules] = useState(false);
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
@@ -269,7 +269,7 @@ export function Feed({ camera, debug = false }: { camera: Camera; debug?: boolea
         );
         if (open) {
           setError("");
-          setUrl(result.url);
+          setUrl(result.url + (tile ? "&tile=true" : ""));
           timer = setTimeout(
             renew,
             Math.max(1000, result.expires_at * 1000 - Date.now() - 10000),
@@ -288,7 +288,7 @@ export function Feed({ camera, debug = false }: { camera: Camera; debug?: boolea
       open = false;
       clearTimeout(timer);
     };
-  }, [camera.id, attempt]);
+  }, [camera.id, attempt, tile]);
   return (
     <div className="feed">
       <div className="camera-heading">
@@ -345,14 +345,61 @@ export function Feed({ camera, debug = false }: { camera: Camera; debug?: boolea
 }
 export function Live() {
   const list = useCameras();
-  const online = list.data?.filter((c) => c.status === "online") ?? [];
-  return list.isPending ? (
-    <Skeleton />
-  ) : list.error ? (
-    <Notice error>{list.error.message}</Notice>
-  ) : online.length ? (
-    online.map((c) => <Feed key={c.id} camera={c} debug />)
-  ) : (
-    <Empty>Start a camera on the Cameras page to view live tracking.</Empty>
-  );
+  const groups = useDepartments();
+  const [focus, setFocus] = useState("");
+  const [busy, setBusy] = useState("");
+  const [message, setMessage] = useState("");
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  async function control(id: string, action: "start" | "stop") {
+    setBusy(id);
+    setMessage("");
+    try {
+      const result = await api<{cameras: {status: string}[]}>("departments/"+id+"/"+action,{method:"POST"});
+      const failures = result.cameras.filter(c => c.status === "error").length;
+      if (failures) setMessage(failures+" camera command(s) failed. Check the camera sources and retry.");
+      await list.refetch();
+    } catch (e) { setMessage(e instanceof Error ? e.message : "Camera controls unavailable."); }
+    finally { setBusy(""); }
+  }
+  if (list.isPending || groups.isPending) return <Skeleton/>;
+  if (list.error || groups.error) return <Notice error>{list.error?.message || groups.error?.message}</Notice>;
+  if (!groups.data.length) return <Empty>No departments assigned.</Empty>;
+  const focused = list.data.find(c => c.id === focus);
+  return <div className="stack">
+    {message && <Notice error>{message}</Notice>}
+    {groups.data.map(d => {
+      const rooms = new Set(d.areas.map(a=>a.id));
+      const cameras = list.data.filter(c=>rooms.has(c.area_id));
+      const live = cameras.filter(c=>c.status==="online").length;
+      const waiting = cameras.filter(c=>c.status==="waiting").length;
+      const isOpen = !collapsed.has(d.id);
+      return <section key={d.id} className="panel stack">
+        <div className="camera-heading"><h2><button className="action quiet" aria-expanded={isOpen} aria-controls={"rooms-"+d.id} onClick={() => setCollapsed(prev => {
+          const next = new Set(prev); if (next.has(d.id)) next.delete(d.id); else next.add(d.id); return next;
+        })}>{d.name}</button></h2><span>{live} live ? {waiting} waiting</span></div>
+        <div className="toolbar">
+          <button className="action" disabled={!cameras.length || !!busy} onClick={() => control(d.id,"start")}>Start department</button>
+          <button className="action quiet" disabled={!cameras.length || !!busy} onClick={() => control(d.id,"stop")}>Stop department</button>
+        </div>
+        {isOpen && <div className="stack" id={"rooms-"+d.id}>
+          {!d.areas.length && <Empty>No areas in this department.</Empty>}
+          {d.areas.map(a => {
+            const members = cameras.filter(c=>c.area_id===a.id);
+            return <section key={a.id}><h3>{a.name}</h3>
+              {!members.length ? <Empty>No cameras in this area.</Empty> :
+                <div className="workspace-grid">{members.map(c => <article className="panel stack" key={c.id}>
+                  {c.status === "online" ? <>
+                    <Feed camera={c} tile={cameras.length > 1} debug={cameras.length === 1}/>
+                    <div className="toolbar"><Badge tone="ok">Live</Badge><button className="action quiet" onClick={()=>setFocus(c.id)}>Focus on {c.name}</button></div>
+                  </> : <div className="camera-heading"><strong>{c.name}</strong><Badge>{c.status==="unavailable"?"error":c.status}</Badge></div>}
+                </article>)}</div>}
+            </section>;
+          })}
+        </div>}
+      </section>;
+    })}
+    {focus && <Modal title={focused?.name || "Camera"} close={()=>setFocus("")}>
+      {focused?.status==="online" ? <Feed camera={focused} debug/> : <Empty>Camera offline.</Empty>}
+    </Modal>}
+  </div>;
 }

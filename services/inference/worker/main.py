@@ -146,15 +146,17 @@ def create_app(config: Settings | None = None) -> FastAPI:
         return {"status": "offline"}
 
     @app.get("/cameras/{key}/mjpeg")
-    def mjpeg(key: UUID) -> StreamingResponse:
+    def mjpeg(key: UUID, tile: bool = False) -> StreamingResponse:
         camera = cameras.get(key)
         if camera is None or camera.metrics.status == "waiting":
             raise HTTPException(404, "Camera offline.")
 
         async def frames() -> AsyncIterator[bytes]:
-            sequence = -1
+            sequence = 0
             while not camera.stop.is_set():
-                sequence, image = await run_in_threadpool(camera.next_frame, sequence)
+                sequence, image = await run_in_threadpool(
+                    camera.next_frame, sequence, tile
+                )
                 if image:
                     yield (
                         b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + image + b"\r\n"
