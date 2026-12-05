@@ -105,9 +105,13 @@ class DepartmentAccessChange(Base):
 
 class Camera(Base):
     __tablename__ = "cameras"
+    mode: Mapped[str] = mapped_column(Text, server_default="single")
+    station_id: Mapped[UUID | None]
     __table_args__ = (
         UniqueConstraint("org_id", "id", name="uq_cameras_org_id_id"),
         ForeignKeyConstraint(["org_id", "area_id"], ["areas.org_id", "areas.id"]),
+        CheckConstraint("mode IN ('single','several')"),
+        CheckConstraint("mode='single' OR station_id IS NULL"),
         Index("ix_cameras_org_area", "org_id", "area_id"),
     )
     area_id: Mapped[UUID]

@@ -117,8 +117,9 @@ async def ingest(
     key = f"{org}/{data.event_id}." + ("png" if synthetic else "jpg")
     room = await db.get(Area, (org, camera.area_id))
     window = (await thresholds(db, org)).fusion_window_seconds
+    station = camera.station_id if camera.mode == "single" else None
     row = None
-    if window and (employee_id or data.station_id):
+    if window and (employee_id or station):
         delta = timedelta(seconds=window)
         other_view = (
             select(EventCameraView.view_id)
@@ -134,14 +135,14 @@ async def ingest(
             .where(
                 EventCameraView.org_id == org,
                 EventCameraView.event_id == ActivityEvent.event_id,
-                EventCameraView.station_id == data.station_id,
+                EventCameraView.station_id == station,
             )
             .exists()
         )
         subject = (
             ActivityEvent.employee_id == employee_id if employee_id else same_station
         )
-        if data.station_id and employee_id:
+        if station and employee_id:
             subject = subject | (ActivityEvent.employee_id.is_(None) & same_station)
         candidates = (
             select(ActivityEvent)
@@ -186,6 +187,7 @@ async def ingest(
             synthetic=synthetic,
             severity="needs_review"
             if data.activity == "extended_interaction"
+            or (camera.mode == "several" and not employee_id and not station)
             else "alert",
         )
         db.add(row)
@@ -216,7 +218,7 @@ async def ingest(
             event_id=row.event_id,
             camera_id=camera.id,
             area_id=camera.area_id,
-            station_id=data.station_id,
+            station_id=station,
             snapshot_key=key,
             clarity_score=data.clarity_score,
             is_primary=primary,

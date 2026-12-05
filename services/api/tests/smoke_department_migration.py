@@ -133,6 +133,11 @@ def main() -> None:
                     != "1"
                 ):
                     raise RuntimeError("Legacy event view backfill failed")
+            migrate("upgrade", "0012")
+            if sql("SELECT mode FROM cameras WHERE station_id IS NULL") != "single":
+                raise RuntimeError("Incorrect legacy camera default")
+            migrate("downgrade", "0011")
+            migrate("upgrade", "0012")
         finally:
             compose("down")
         print("Upgrade, legacy backfill, downgrade and re-upgrade passed.")

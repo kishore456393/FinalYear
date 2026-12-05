@@ -132,18 +132,24 @@ def test_fusion_keeps_both_replay_ids_and_serves_best_view(
     headers = {
         "X-Service-Token": client.app.state.config.api_service_token.get_secret_value()
     }
+    station = str(uuid4())
     cameras = [
         client.post(
-            "/cameras", json={"name": name, "source_type": "webcam", "source": "0"}
+            "/cameras",
+            json={
+                "name": name,
+                "mode": "single",
+                "station_id": station,
+                "source_type": "webcam",
+                "source": "0",
+            },
         ).json()["id"]
         for name in ("Front", "Side")
     ]
     stamp = datetime.now(UTC).isoformat()
-    station = str(uuid4())
     views = [
         {
             "event_id": str(uuid4()),
-            "station_id": station,
             "camera_id": key,
             "started_at": stamp,
             "rule_fired_at": stamp,
@@ -191,3 +197,63 @@ def test_fusion_keeps_both_replay_ids_and_serves_best_view(
         ).status_code
         == 401
     )
+
+
+def test_camera_modes_control_fusion(
+    workspace: tuple[TestClient, ManagerIdentity, ManagerIdentity],
+) -> None:
+    client, _, _ = workspace
+    cameras = [
+        client.post(
+            "/cameras",
+            json={"name": mode, "source_type": "webcam", "source": "0", "mode": mode},
+        ).json()["id"]
+        for mode in ("single", "several")
+    ]
+    employee = client.post(
+        "/employees", json={"code": "SYN", "name": "Synthetic", "consent": True}
+    ).json()["id"]
+    headers = {
+        "X-Service-Token": client.app.state.config.api_service_token.get_secret_value()
+    }
+    now = datetime.now(UTC).isoformat()
+    station = str(uuid4())
+
+    def send(camera: str, identity: str | None) -> str:
+        data = {
+            "event_id": str(uuid4()),
+            "camera_id": camera,
+            "station_id": station,
+            "employee_id": identity,
+            "activity": "resting",
+            "started_at": now,
+            "ended_at": now,
+            "rule_fired_at": now,
+            "confidence": 0.8,
+        }
+        response = client.post(
+            "/internal/events",
+            headers=headers,
+            data={"event": json.dumps(data)},
+            files={
+                "snapshot": (
+                    "fixture.jpg",
+                    b"\xff\xd8\xfffixture\xff\xd9",
+                    "image/jpeg",
+                )
+            },
+        )
+        assert response.status_code == 200
+        return response.json()["event_id"]
+
+    unidentified = {
+        send(cameras[0], None),
+        send(cameras[1], None),
+        send(cameras[1], None),
+    }
+    assert len(unidentified) == 3
+    rows = client.get("/events").json()
+    assert all(
+        r["severity"] == "needs_review" for r in rows if r["camera_id"] == cameras[1]
+    )
+    assert send(cameras[0], employee) == send(cameras[1], employee)

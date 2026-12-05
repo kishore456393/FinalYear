@@ -14,11 +14,15 @@ class CameraInput(BaseModel):
     )
     name: str = Field(min_length=1, max_length=100)
     source_type: SourceType
+    mode: Literal["single", "several"] = "single"
+    station_id: UUID | None = None
     area_id: UUID | None = None
     source: SecretStr | None = Field(default=None, max_length=2048)
 
     @model_validator(mode="after")
     def valid(self) -> "CameraInput":
+        if self.mode == "several" and self.station_id is not None:
+            raise ValueError("Assign stations using regions.")
         if self.source is None:
             return self
         value = self.source.get_secret_value()
@@ -69,6 +73,8 @@ class RuleDiagnostic(BaseModel):
 
 
 class CameraView(BaseModel):
+    mode: Literal["single", "several"]
+    station_id: UUID | None
     area_id: UUID
     id: UUID
     name: str

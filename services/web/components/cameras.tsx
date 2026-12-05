@@ -8,6 +8,8 @@ import { Badge, Empty, Modal, Notice, Skeleton } from "./workspace-ui";
 
 export type Camera = {
   area_id: string;
+  mode: 'single' | 'several';
+  station_id: string | null;
   id: string;
   name: string;
   source_type: string;
@@ -40,6 +42,8 @@ function CameraEditor({
   const [type, setType] = useState(camera?.source_type ?? "file");
   const locations = useDepartments();
   const [area, setArea] = useState(camera?.area_id ?? "");
+  const [mode,setMode]=useState(camera?.mode ?? "single");
+  const [station,setStation]=useState(camera?.station_id ?? "");
   const [source, setSource] = useState("");
   const [image, setImage] = useState("");
   const [error, setError] = useState("");
@@ -54,6 +58,7 @@ function CameraEditor({
     name: name || "Source test",
     source_type: type,
     source: source || null,
+    mode, station_id: mode==="single" ? station || null : null,
     area_id: area || locations.data?.find(d => d.is_default)?.id || locations.data?.[0]?.areas[0]?.id,
   };
   async function test() {
@@ -108,6 +113,10 @@ function CameraEditor({
           </select>
         </label>
         {locations.error && <Notice error>{locations.error.message}</Notice>}
+        <label className="field">
+          Workstations in view<select value={mode} onChange={e=>setMode(e.target.value as Camera["mode"])}><option value="single">One workstation</option><option value="several">Several workstations</option></select>
+        </label>
+        {mode==="single" && <label className="field">Station ID (optional)<input value={station} onChange={e=>setStation(e.target.value)} placeholder="Shared workstation UUID"/><button type="button" className="action quiet" onClick={()=>setStation(crypto.randomUUID())}>Generate station ID</button></label>}
         <label className="field">
           Source type
           <select
