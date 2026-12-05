@@ -1,3 +1,4 @@
+import struct
 from pathlib import Path
 from secrets import token_urlsafe
 from tempfile import TemporaryDirectory
@@ -10,8 +11,9 @@ import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from worker.config import Settings
-from worker.events import fetch_feed
+from worker.events import Session, fetch_feed
 from worker.main import create_app
+from worker.vision import Faces, Track
 
 
 def test_worker_reads_encrypted_templates_only_for_its_org(
@@ -96,4 +98,61 @@ def test_private_endpoints_and_file_preview() -> None:
         assert client.get("/metrics").json() == {"cameras": {}}
 
 
-import struct
+def test_live_identity_grace_refresh_expiry_and_revocation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from test_rules import CONFIG
+
+    config = Settings(
+        inference_service_token=token_urlsafe(32), api_service_token=token_urlsafe(32)
+    )
+    feed = {
+        "thresholds": {
+            **CONFIG,
+            "face_match_threshold": 0.35,
+            "face_unverified_seconds": 6,
+        },
+        "templates": [
+            {"employee_id": "a", "name": "Fixture A", "embedding": [1, 0]},
+            {"employee_id": "b", "name": "Fixture B", "embedding": [0, 1]},
+        ],
+    }
+    monkeypatch.setattr("worker.events.fetch_feed", lambda *_: feed)
+    faces = Faces(config)
+    vector = [1, 0]
+
+    def embed(_frame: np.ndarray) -> tuple[list[float], float]:
+        if not any(vector):
+            raise ValueError("Synthetic missing face")
+        return vector, 1.0
+
+    monkeypatch.setattr(faces, "embed", embed)
+    session = Session(config, uuid4(), faces)
+    track = Track(1, (0, 0, 8, 8), [None] * 17, 0.9)
+    frame = np.zeros((8, 8, 3), dtype=np.uint8)
+
+    def labels(now: float, *tracks: Track) -> dict[int, str]:
+        return session.analyze(now, frame, list(tracks), None)[0]
+
+    assert labels(0, track) == labels(1, track) == {}
+    assert labels(2, track) == {1: "Fixture A"}
+    assert labels(3) == {}
+    assert labels(4, track) == {1: "Fixture A"}
+    assert labels(5, track) == {1: "Fixture A"}
+    vector[:] = [0, 0]
+    for now in range(6, 11):
+        assert labels(now, track) == {1: "Fixture A"}
+    assert labels(11, track) == {}
+
+    vector[:] = [1, 0]
+    for now in (12, 13, 14):
+        labels(now, track)
+    assert labels(15, track) == {1: "Fixture A"}
+    vector[:] = [0, 1]
+    assert labels(17, track) == {}
+    for now in (18, 19, 20):
+        labels(now, track)
+    assert labels(21, track) == {1: "Fixture B"}
+    feed["templates"] = feed["templates"][:1]
+    session.refresh_at = 0
+    assert labels(22, track) == {}

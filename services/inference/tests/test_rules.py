@@ -71,10 +71,10 @@ def test_identity_vote_conflict_loss_revocation_and_ambiguity() -> None:
     assert state.employee is None
     for _ in range(3):
         state.observe("b", 0.9, 3)
-    cache.retain({1}, {"a"})
+    cache.retain({1}, {"a"}, now=0, max_gap=3)
     assert not cache.tracks
     cache.tracks[1] = Identity(employee="a")
-    cache.retain(set(), {"a"})
+    cache.retain(set(), {"a"}, now=3.01, max_gap=3)
     assert not cache.tracks
     templates = [
         {"employee_id": "a", "embedding": [1, 0]},
