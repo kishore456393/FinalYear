@@ -17,6 +17,8 @@ No labelled clips were supplied. The following scores exercise the temporal rule
 
 Identity accuracy among 0 matched alerts labelled with an enrolled identity: n/a. Unidentified rate on those alerts: n/a. False accepts on 0 labelled unknowns: n/a.
 
+A worker test with synthetic vectors verifies that a camera in a named department compares its own department and Unassigned templates. It also verifies that moving an employee to a different department clears their displayed identity on the next template refresh. This test measures template selection and cache behavior.
+
 A separate generated empty-room video ran through the real detector and tracker for 4.0 seconds (20 frames) and produced 0 alerts. Workplace accuracy and face identification accuracy require held-out labelled volunteer footage.
 
 Phone use is the weakest CCTV rule. Small phones and occluded wrists can prevent a positive check. Extended interaction requires human review.

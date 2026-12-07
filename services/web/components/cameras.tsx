@@ -265,7 +265,10 @@ export function Cameras() {
         });
         await list.refetch();
       } else if (dialog?.kind === "delete") {
-        await api(dialog.resource + "/" + dialog.target.id, { method: "DELETE" });
+        const destination = value && dialog.resource === "departments"
+          ? "?" + new URLSearchParams({ move_to: value })
+          : "";
+        await api(dialog.resource + "/" + dialog.target.id + destination, { method: "DELETE" });
         await Promise.all([groups.refetch(), list.refetch()]);
       }
       open();
@@ -363,11 +366,20 @@ export function Cameras() {
           <p>Delete <strong>{dialog.target.name}</strong>?</p>
           <p>{dialog.resource === "cameras"
             ? "Stop the camera first. Its saved alerts and coverage will remain."
-            : "Move or delete its cameras and reassign its employees first. Its recorded history will remain in Reports."}</p>
+            : "Stop this department’s cameras first. You can move its cameras and employees together. Recorded history stays in Reports."}</p>
+          {dialog.resource === "departments" &&
+            <label className="field">Move cameras and employees to
+              <select value={value} onChange={event => setValue(event.target.value)}>
+                <option value="">No move · delete an empty department</option>
+                {groups.data.filter(group => group.id !== dialog.target.id).map(group =>
+                  <option key={group.id} value={group.id}>{group.name}</option>,
+                )}
+              </select>
+            </label>}
           {notice && <Notice error>{notice.text}</Notice>}
           <div className="toolbar">
             <button type="button" className="action quiet" disabled={busy} onClick={() => open()}>Cancel</button>
-            <button className="action" disabled={busy}>Delete</button>
+            <button className="action" disabled={busy}>{value ? "Move and delete" : "Delete"}</button>
           </div>
         </form>
       </Modal>}

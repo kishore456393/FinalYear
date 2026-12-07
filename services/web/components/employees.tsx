@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ImageOff, Plus, ScanFace, Search } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { api, type Employee } from "../lib/api";
+import { useDepartments } from "./departments";
 import { Enrollment } from "./enrollment";
 import { Badge, Empty, Modal, Notice, Skeleton, Table } from "./workspace-ui";
 
@@ -24,10 +25,11 @@ function Editor({
   const [confirm, setConfirm] = useState(false);
   const [captures, setCaptures] = useState(row?.captures ?? []);
   const [captureNotice, setCaptureNotice] = useState("");
+  const departments = useDepartments();
   const [data, setData] = useState({
     name: row?.name ?? "",
     code: row?.code ?? "",
-    department: row?.department ?? "",
+    department: row ? row.department || "Unassigned" : "",
     consent: row?.consent ?? false,
     is_active: row?.is_active ?? true,
   });
@@ -85,17 +87,30 @@ function Editor({
   return (
     <Modal drawer title={row ? "Edit employee" : "Add employee"} close={close}>
       <form className="stack" onSubmit={save}>
-        {(["name", "code", "department"] as const).map((key, i) => (
+        {(["name", "code"] as const).map((key, i) => (
           <label className="field" key={key}>
-            {["Full name", "Employee code", "Department"][i]}
+            {["Full name", "Employee code"][i]}
             <input
               value={data[key]}
-              maxLength={[120, 40, 100][i]}
-              required={i < 2}
+              maxLength={[120, 40][i]}
+              required
               onChange={(e) => setData({ ...data, [key]: e.target.value })}
             />
           </label>
         ))}
+        <label className="field">Department
+          <select required value={data.department} onChange={(event) =>
+            setData({ ...data, department: event.target.value })}>
+            <option value="" disabled>Select a department</option>
+            {departments.data?.map(department =>
+              <option key={department.id} value={department.name}>{department.name}</option>,
+            )}
+            {data.department && !departments.data?.some(department => department.name === data.department) &&
+              <option value={data.department} disabled>{data.department}</option>}
+          </select>
+        </label>
+        <p>Choose the department that contains this employee’s cameras.</p>
+        {departments.error && <Notice error>{departments.error.message}</Notice>}
         {row && (
           <label className="check">
             <input
@@ -124,7 +139,7 @@ function Editor({
           </Notice>
         )}
         {error && <Notice error>{error}</Notice>}
-        <button className="action" disabled={busy}>
+        <button className="action" disabled={busy || !departments.data?.some(department => department.name === data.department)}>
           {busy ? "Saving…" : confirm ? "Confirm change" : "Save employee"}
         </button>
         {row && (

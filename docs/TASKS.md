@@ -4,6 +4,7 @@
 
 - Cameras now sets up one department at a time. Managers can add a new camera or move a stopped camera, then start detection for the department and watch its feeds in Live.
 - Cameras supports confirmed deletion of stopped cameras and archives departments after their cameras and employees are removed or reassigned. Live shows active departments. Employees uses the original registration and enrollment screen.
+- Camera identity matching uses the camera department and Unassigned employees. Department deletion can transfer stopped cameras and employees to a selected department before archiving.
 
 - Multi-camera M1?M7 implemented on feat/multi-camera. Disposable migration and synthetic checks passed. The browser walkthrough and real-world evaluation are pending. See [Multi-camera demo](MULTI_CAMERA_DEMO.md).
 

@@ -135,19 +135,25 @@ async def save_area(
     return AreaView.model_validate(row, from_attributes=True)
 
 
-async def remove(
-    db: AsyncSession, m: ManagerIdentity, key: UUID, *, room: bool
-) -> None:
-    row = await area(db, m.org_id, key) if room else await department(db, m.org_id, key)
+async def remove_area(db: AsyncSession, m: ManagerIdentity, key: UUID) -> None:
+    row = await area(db, m.org_id, key)
     protect_default(m.org_id, row.id)
-    if room:
-        await db.delete(row)
-        await flush(db)
-        audit(db, m, "area.delete", key)
-        return
+    await db.delete(row)
+    await flush(db)
+    audit(db, m, "area.delete", key)
+
+
+async def archive_department(
+    db: AsyncSession, m: ManagerIdentity, key: UUID, move_to: UUID | None
+) -> None:
+    if move_to == key:
+        raise HTTPException(422, "Choose a different department.")
+    keys = sorted((key, move_to)) if move_to is not None else [key]
+    locked = {item: await department(db, m.org_id, item) for item in keys}
+    protect_default(m.org_id, key)
 
     cameras = (
-        select(Camera.id)
+        select(Camera)
         .join(Area, (Area.org_id == Camera.org_id) & (Area.id == Camera.area_id))
         .where(
             Camera.org_id == m.org_id,
@@ -155,15 +161,40 @@ async def remove(
             Camera.is_active.is_(True),
         )
     )
-    employees = select(Employee.id).where(
-        Employee.org_id == m.org_id, Employee.department_id == key
-    )
-    if await db.scalar(select(cameras.exists() | employees.exists())):
-        raise HTTPException(
-            409,
-            "Move or delete this department's cameras and reassign its employees first.",
+    employee_scope = (Employee.org_id == m.org_id, Employee.department_id == key)
+    employees = select(Employee.id).where(*employee_scope)
+    if move_to is None:
+        if await db.scalar(select(cameras.exists() | employees.exists())):
+            raise HTTPException(
+                409,
+                "Choose a destination to move this department's cameras and employees.",
+            )
+    else:
+        target = locked[move_to]
+        assigned = list(
+            await db.scalars(cameras.order_by(Camera.id).with_for_update(of=Camera))
         )
-    row.archived = True
+        if any(camera.last_status not in ("offline", "stopped") for camera in assigned):
+            raise HTTPException(409, "Stop this department before moving its cameras.")
+        if assigned:
+            area_id = await db.scalar(
+                select(Area.id)
+                .where(Area.org_id == m.org_id, Area.department_id == target.id)
+                .order_by((Area.name == "Main").desc(), Area.name)
+                .limit(1)
+            )
+            if area_id is None:
+                area_id = (await save_area(db, m, "Main", parent=target.id)).id
+            for camera in assigned:
+                camera.area_id = area_id
+                audit(db, m, "camera.move", camera.id)
+        await db.execute(
+            update(Employee)
+            .where(*employee_scope)
+            .values(department_id=target.id, department=target.name)
+        )
+        audit(db, m, "department.transfer", target.id)
+    locked[key].archived = True
     audit(db, m, "department.delete", key)
 
 

@@ -91,10 +91,13 @@ class Publisher:
 
 
 class Session:
-    def __init__(self, config: Settings, org: UUID, faces: Faces) -> None:
+    def __init__(
+        self, config: Settings, org: UUID, faces: Faces, department: UUID | None = None
+    ) -> None:
         self.config = config
         self.org = org
         self.faces = faces
+        self.department = department
         self.rules = Rules()
         self.ids = TrackIdentities()
         self.templates = []
@@ -113,15 +116,23 @@ class Session:
         if now >= self.refresh_at:
             try:
                 data = fetch_feed(self.config, self.org)
+                templates = data["templates"]
+                if self.department is not None and self.department != self.org:
+                    allowed = {str(self.org), str(self.department)}
+                    templates = [
+                        item
+                        for item in templates
+                        if item.get("department_id") in allowed
+                    ]
                 if self.thresholds != data["thresholds"]:
                     self.rules = Rules()
                 if (
                     self.thresholds.get("face_match_threshold")
                     != data["thresholds"].get("face_match_threshold")
-                    or self.templates != data["templates"]
+                    or self.templates != templates
                 ):
                     self.ids = TrackIdentities()
-                self.templates, self.thresholds = data["templates"], data["thresholds"]
+                self.templates, self.thresholds = templates, data["thresholds"]
                 self.refresh_at = now + self.config.template_refresh_seconds
             except (httpx.HTTPError, ValueError, KeyError):
                 self.templates = []

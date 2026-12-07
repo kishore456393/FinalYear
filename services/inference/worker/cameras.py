@@ -103,7 +103,8 @@ class CameraWorker:
             if self.budget
             else Detector(self.config)
         )
-        session = Session(self.config, self.org, self.faces)
+        department = getattr(self.source, "department_id", None)
+        session = Session(self.config, self.org, self.faces, department)
         previous = 0.0
         file_fps = (
             cap.get(cv2.CAP_PROP_FPS) if self.source.source_type == "file" else None
@@ -128,7 +129,7 @@ class CameraWorker:
                         self.observations.replace(self.key, [])
                     file_index = 0
                     next_sample = 0.0
-                    session = Session(self.config, self.org, self.faces)
+                    session = Session(self.config, self.org, self.faces, department)
                     previous = 0.0
                     continue
                 raise ValueError("Stream interrupted.")
@@ -148,7 +149,6 @@ class CameraWorker:
                 start, frame, tracks, phones, rule_time=timestamp
             )
             links = {}
-            department = getattr(self.source, "department_id", None)
             if self.observations and department:
                 height, width = frame.shape[:2]
                 frame_sightings = []
@@ -186,20 +186,6 @@ class CameraWorker:
                     employee, score, review = resolve(
                         subject, observations, start, set(eligible)
                     )
-                    home = next(
-                        (
-                            t.get("department_id")
-                            for t in session.templates
-                            if t["employee_id"] == employee
-                        ),
-                        None,
-                    )
-                    if (
-                        home
-                        and department != self.org
-                        and str(home) not in (str(self.org), str(department))
-                    ):
-                        employee, score, review = None, 0, True
                     links[subject.track] = {
                         "station_id": subject.station,
                         "employee_id": employee,

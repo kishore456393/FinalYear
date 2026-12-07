@@ -188,6 +188,52 @@ def test_camera_deletion_keeps_recorded_history(
     assert client.get("/events").json()[0]["event_id"] == event_id
 
 
+def test_department_delete_can_move_cameras_and_employees(
+    workspace: tuple[TestClient, ManagerIdentity, ManagerIdentity], monkeypatch
+) -> None:
+    from unittest.mock import AsyncMock
+
+    import httpx
+
+    client, _, other = workspace
+    original = client.post("/departments", json={"name": "Original"}).json()["id"]
+    destination = client.post("/departments", json={"name": "Destination"}).json()["id"]
+    room = client.post(f"/departments/{original}/areas", json={"name": "A"}).json()[
+        "id"
+    ]
+    camera = client.post(
+        "/cameras",
+        json={"name": "Phone", "source_type": "webcam", "source": "0", "area_id": room},
+    ).json()["id"]
+    employee = {
+        "name": "Fixture",
+        "code": "FIX",
+        "department": "Original",
+        "consent": True,
+    }
+    assert client.post("/employees", json=employee).status_code == 201
+    event_id = record_event(client, camera)
+    worker = AsyncMock()
+    monkeypatch.setattr("app.services.cameras.call_worker", worker)
+    monkeypatch.setattr("app.routers.departments.refresh_worker_templates", AsyncMock())
+    worker.return_value = httpx.Response(200, json={"status": "starting"})
+    assert client.post(f"/cameras/{camera}/start").status_code == 200
+    path = f"/departments/{original}"
+    assert client.delete(path, params={"move_to": destination}).status_code == 409
+    assert client.delete(path, params={"move_to": other.org_id}).status_code == 404
+    assert client.get("/employees").json()[0]["department"] == "Original"
+    worker.return_value = httpx.Response(200, json={"status": "offline"})
+    assert client.post(f"/cameras/{camera}/stop").status_code == 200
+    assert client.delete(path, params={"move_to": destination}).status_code == 204
+    assert client.get("/employees").json()[0]["department"] == "Destination"
+    worker.return_value = httpx.Response(200, json={"status": "starting"})
+    assert client.post(f"/cameras/{camera}/start").status_code == 200
+    assert worker.await_args.kwargs["payload"]["department_id"] == destination
+    event = client.get("/events").json()[0]
+    assert event["event_id"] == event_id
+    assert event["views"][0]["department_id"] == original
+
+
 def test_department_start_stop_scope(
     workspace: tuple[TestClient, ManagerIdentity, ManagerIdentity], monkeypatch
 ) -> None:
