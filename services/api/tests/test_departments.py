@@ -108,7 +108,7 @@ def test_department_start_stop_scope(
 
     import httpx
 
-    client, _, other = workspace
+    client, manager, other = workspace
     group = client.post("/departments", json={"name": "Shop"}).json()["id"]
     room = client.post(f"/departments/{group}/areas", json={"name": "Front"}).json()[
         "id"
@@ -119,7 +119,18 @@ def test_department_start_stop_scope(
         "source_type": "rtsp",
         "source": "rtsp://fixture:private@localhost/stream",
     }
-    keys = {client.post("/cameras", json=data).json()["id"] for _ in range(2)}
+    new_camera = client.post("/cameras", json=data)
+    assert new_camera.status_code == 201
+    default_area = {**data, "area_id": str(manager.org_id)}
+    existing = client.post("/cameras", json={**default_area, "name": "Existing"})
+    outside = client.post("/cameras", json={**default_area, "name": "Outside"})
+    assert existing.status_code == outside.status_code == 201
+    existing_id = existing.json()["id"]
+    assert (
+        client.patch(f"/cameras/{existing_id}/area", json={"area_id": room}).status_code
+        == 204
+    )
+    keys = {new_camera.json()["id"], existing_id}
     worker = AsyncMock(return_value=httpx.Response(200, json={"status": "starting"}))
     monkeypatch.setattr("app.services.cameras.call_worker", worker)
     path = f"/departments/{group}"
@@ -128,6 +139,11 @@ def test_department_start_stop_scope(
         assert response.status_code == 200 and "private" not in response.text
         assert {c["camera_id"] for c in response.json()["cameras"]} == keys
     assert worker.await_count == 4
+    starts = worker.await_args_list[:2]
+    assert {call.args[1] for call in starts} == {
+        f"/cameras/{key}/start" for key in keys
+    }
+    assert all(call.kwargs["payload"]["department_id"] == group for call in starts)
     assert client.post(path + "/invalid").status_code == 422
     client.app.dependency_overrides[manager_guard] = lambda: other
     assert client.post(path + "/start").status_code == 404
