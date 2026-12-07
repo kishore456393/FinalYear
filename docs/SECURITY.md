@@ -51,3 +51,13 @@ The review covered manager authentication, organization isolation, the web proxy
 The inference runtime now uses PyTorch 2.14.0 and torchvision 0.29.0 with the official CUDA 12.6 Windows wheels. To reproduce the GPU environment, install those two pins from `https://download.pytorch.org/whl/cu126` before installing the inference requirements. The API and inference requirement pins passed `pip-audit` and the web lockfile passed `npm audit`. The full-history Gitleaks scan uses a digest-pinned CLI image and an exception for one verified documentation fingerprint.
 
 On the RTX 3050 Laptop GPU, the signed MJPEG endpoint delivered **9.36 FPS** across 60 frame intervals with **98.0 MiB** peak sampled PyTorch-reserved memory. The earlier run recorded 9.28 FPS and 98.0 MiB. The fixture repeated one test image in a video file, tracked four people, persisted an inactivity event in disposable PostgreSQL and retrieved its private snapshot through the API. These measurements cover the recorded-file path. Live hardware, browser rendering and identity accuracy require separate checks.
+
+## Department access
+
+A site operator can change a manager's department grants from the API environment using the local command below. Supply the actual organization, manager and allowed department UUIDs. An empty list following --departments grants access to zero departments. Use --all for site-wide access.
+
+    python -m app.commands.manager_departments --org-id ORG --manager-id MANAGER --departments DEPARTMENT
+
+Manager queries restrict rows by organization and assigned departments. Out-of-scope object lookups return 404. Evidence redemption also checks the issuing session and the recorded area. Moving a camera does not transfer old evidence. Review the counts-only retention audit separately from manager media access logs.
+
+The scheduled supporting-snapshot cleanup introduced in revision 0014 addresses non-primary snapshots. General event expiry, primary evidence cleanup and the previously documented withdrawal-related media risks still require operational review.

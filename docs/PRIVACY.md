@@ -27,3 +27,9 @@ Apply these rules from the time the request is recorded. Track cleanup as pendin
 | Backups | Expire encrypted backups on a documented schedule. Keep a separate restricted cleanup record long enough to reapply the withdrawal if a backup is restored. | Apply the same backup rule for deletion. Reapply all pending and completed removals before opening a restored system or loading templates into inference. |
 
 Keep cleanup records limited to the information needed to finish or replay the removal. Keep audit records under their own approved retention period. Give employees an institutional contact for access, withdrawal, and deletion requests. Before collecting workplace data, agree with the institution on notice, handling of bystanders, and any use of review feedback beyond manager review.
+
+## Supporting evidence and coverage
+
+Only enrolled, consenting employees may enter the monitored area. The same closed-site policy applies to every camera angle. Cross-camera evidence stays within the recording department. Keep station rectangles accurate and review conflicting names before making decisions. A roster records a planned shift only.
+
+Supporting images expire after 30 days by default. The scheduled job clears their private files and snapshot references while retaining view IDs for replay safety. The primary image has a separate lifecycle. Coverage records contain camera identifiers, areas, timestamps and availability. An uncovered interval supplies no evidence about employee activity.

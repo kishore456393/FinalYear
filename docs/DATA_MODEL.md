@@ -8,7 +8,7 @@ The organization is the root record. Each organization-owned table has an `org_i
 
 - Keep the organization scope and foreign keys below. Demo manager accounts use Argon2id in `password_hash` and the `manager` role. The bootstrap command trims and lowercases email before saving. Email remains globally unique. Credential lookups also filter by `org_id`. Only `is_active = true` allows sign-in.
 - PostgreSQL stores manager sessions by `(org_id, id)`. Each row references `(org_id, user_id)` in `users`. It holds the current refresh token ID's SHA-256 digest, the original expiry, and a nullable revocation timestamp. Refresh updates the digest in a transaction that locks the session row. Raw tokens live only in the cookies.
-- A camera row identifies the organization-scoped camera used for events. The active `source` lives in private Windows inference configuration. Demo camera rows need no RTSP URL value. Make the existing encrypted RTSP field optional for these rows while preserving existing encrypted values. Keep source paths, URLs, and credentials out of responses and logs.
+- A camera row identifies the organization-scoped camera used for events. Private camera sources use the existing encrypted source column. The browser receives a masked label. Keep source paths, URLs, and credentials out of responses and logs.
 - Store only encrypted face templates with the employee and model version. The authenticated internal API sends encrypted records only. Inference decrypts and compares in memory. When identity is unreliable, store no employee link or identity confidence and show **Unidentified**.
 - Insert events idempotently by `(org_id, id)` through authenticated REST, with evidence initially pending. Keep `snapshot_key` and `clip_key` as opaque references to redacted files on private disk. Mark evidence ready only after the file is saved. Apply the same evidence lifecycle, review states, and media audit rules below.
 
@@ -66,3 +66,15 @@ CREATE TABLE audit_log (id bigserial PRIMARY KEY, org_id uuid NOT NULL REFERENCE
 Report deletion records `events.deleted_at` so a retried ingest cannot recreate the event. The event and its snapshot are inaccessible through the manager API after deletion. The private file stays subject to evidence retention.
 
 Employee deletion clears event identity links and deletes the employee, consent records and face templates. Events and their snapshots are retained because snapshots do not record all people shown. Existing rows marked with `employees.deleted_at` still reserve their codes within their organization.
+
+## Multi-camera schema through revision 0014
+
+| Revision | Records and purpose |
+|---|---|
+| 0010 | Departments and areas use composite organization keys. Each camera has an area, each employee has a department, and each event stores its recording area. Manager grants and local operator changes are recorded separately. |
+| 0011 | Event views map source event IDs to a stable event. A unique index permits one primary view per event. Each view records its camera, recording area, snapshot key, capture time and clarity score. Legacy events receive one primary view. |
+| 0012 | Existing cameras default to single-workstation mode with a null station. Several-workstation cameras have no camera-wide station. |
+| 0013 | Camera regions store normalized rectangle coordinates and station UUIDs. Shift assignments reference an organization-scoped department and employee, a station, and a start/end time. |
+| 0014 | Coverage periods record live or uncovered time for a camera in its recording area. Retention runs record only the organization, time and removal/failure counts. |
+
+The primary event ID survives selection of a clearer camera. Retained view IDs support replay even after a supporting snapshot expires. Empty locations can be deleted while referenced history prevents deletion. [Migration SQL](MULTI_CAMERA_DEMO.md#migration-sql)

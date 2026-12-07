@@ -2,7 +2,7 @@
 
 ## In progress
 
-- M4 event views, proof scoring and fusion are in progress on feat/multi-camera. Migration 0011 passed on disposable PostgreSQL. Station mapping for unidentified tracks is pending.
+- Multi-camera M1?M7 implemented on feat/multi-camera. Disposable migration and synthetic checks passed. The browser walkthrough and real-world evaluation are pending. See [Multi-camera demo](MULTI_CAMERA_DEMO.md).
 
 - Employee deletion releases the code and unlinks retained events. The edit drawer manages individual captures by pose and quality. Removal and profile edits request an inference refresh.
 
@@ -18,7 +18,7 @@
 
 **Progress — 7 of 27 tasks complete (26%).** The 20 remaining tasks take **82.5 hours** across Days 4–18. **Days 19 and 20 are buffers** of 5–6 hours each for fixes and rehearsal. The whole plan fits 109–111 hours.
 
-The demo runs one camera at a time on the RTX 3050 laptop (4 GB VRAM, 8 GB RAM). Run inference on Windows in a Python 3.11 virtual environment. Keep PostgreSQL and the API in Docker. See [demo mode and the future production design](ARCHITECTURE.md).
+The demo shares inference across up to six active cameras by default on the RTX 3050 laptop (4 GB VRAM, 8 GB RAM). Run inference on Windows in a Python 3.11 virtual environment. Keep PostgreSQL and the API in Docker. See [demo mode and the future production design](ARCHITECTURE.md).
 
 Complete one task and make one commit at a time on the phase or milestone branch. Run `make lint test` for future implementation tasks in addition to the checks below. Get approval before adding dependencies. With ChatGPT Plus, keep each prompt focused on one task and share synthetic fixtures only. For **Plan-first**, ask for a short design and test plan before requesting implementation. For **Single prompt**, give the acceptance check and test in the same request. Use **Terra** for small fixes within a task.
 

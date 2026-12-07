@@ -87,6 +87,7 @@ def check_grid(client: httpx.Client, sample: Path, key: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--grid", action="store_true")
+    parser.add_argument("--synthetic-grid", action="store_true")
     args = parser.parse_args()
     api_dir = ROOT / "services/api"
     inf_dir = ROOT / "services/inference"
@@ -118,7 +119,13 @@ def main() -> None:
         subprocess.run(
             [py, "-m", "alembic", "upgrade", "head"], env=env, cwd=api_dir, check=True
         )
-        frame = cv2.imread(str(Path(ultralytics.__file__).parent / "assets/bus.jpg"))
+        if args.synthetic_grid:
+            frame = np.zeros((640, 480, 3), dtype=np.uint8)
+            cv2.rectangle(frame, (80, 120), (220, 340), (40, 160, 90), -1)
+        else:
+            frame = cv2.imread(
+                str(Path(ultralytics.__file__).parent / "assets/bus.jpg")
+            )
         sample = Path(temp) / "scene.avi"
         writer = cv2.VideoWriter(
             str(sample), cv2.VideoWriter_fourcc(*"MJPG"), 10, (480, 640)
@@ -190,6 +197,26 @@ def main() -> None:
                 )
                 created.raise_for_status()
                 key = created.json()["id"]
+                if args.synthetic_grid:
+                    check_grid(browser, sample, key)
+                    deadline = time.monotonic() + 45
+                    while time.monotonic() < deadline:
+                        coverage = browser.get("/reports/coverage")
+                        coverage.raise_for_status()
+                        if len(coverage.json()) == 4 and all(
+                            r["gaps"] for r in coverage.json()
+                        ):
+                            print(
+                                "Four stopped cameras produced four coverage gaps.",
+                                flush=True,
+                            )
+                            break
+                        time.sleep(1)
+                    else:
+                        raise RuntimeError(
+                            "Stopped cameras did not produce coverage gaps."
+                        )
+                    return
                 browser.post(f"/cameras/{key}/start").raise_for_status()
                 deadline = time.monotonic() + 120
                 while time.monotonic() < deadline:

@@ -1,5 +1,6 @@
 """Benchmark simultaneous file cameras using the installed demo weights and a temporary scene."""
 
+import argparse
 import json
 import subprocess
 from pathlib import Path
@@ -35,6 +36,13 @@ def device_memory() -> int:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--synthetic-person",
+        action="store_true",
+        help="Use the repository synthetic phone-hold scene.",
+    )
+    args = parser.parse_args()
     config = Settings(
         _env_file=None,
         api_service_token=token_urlsafe(32),
@@ -49,6 +57,14 @@ def main() -> None:
         cv2.rectangle(frame, (x - 24, 188), (x + 24, 312), (110, 70, 50), -1)
         for offset in (-14, 14):
             cv2.line(frame, (x + offset, 310), (x + offset * 2, 415), (60, 60, 65), 14)
+    if args.synthetic_person:
+        scene = cv2.imread(
+            str(Path(__file__).parent / "fixtures/synthetic_phone_hold.png")
+        )
+        if scene is None:
+            raise ValueError("Missing synthetic person fixture")
+        h, w = scene.shape[:2]
+        frame = cv2.resize(scene, (960, round(960 * h / w)))
     baseline = device_memory()
     with (
         TemporaryDirectory() as temp,
@@ -63,7 +79,10 @@ def main() -> None:
                     key = uuid4()
                     video = Path(temp) / f"{key}.avi"
                     writer = cv2.VideoWriter(
-                        str(video), cv2.VideoWriter_fourcc(*"MJPG"), 10, (480, 640)
+                        str(video),
+                        cv2.VideoWriter_fourcc(*"MJPG"),
+                        10,
+                        (frame.shape[1], frame.shape[0]),
                     )
                     for _ in range(60):
                         writer.write(frame)
