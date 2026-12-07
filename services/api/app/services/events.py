@@ -102,7 +102,7 @@ async def ingest(
     await db.scalar(
         select(Organization.id).where(Organization.id == org).with_for_update()
     )
-    camera = await get_camera(db, org, data.camera_id, True)
+    camera = await get_camera(db, org, data.camera_id, True, include_inactive=synthetic)
     existing = await db.get(EventCameraView, (org, data.event_id))
     if existing:
         if existing.camera_id != camera.id:

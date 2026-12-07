@@ -13,3 +13,7 @@ export function departmentCameras<T extends { area_id: string }>(
 export function cameraArea(department: DepartmentAreas) {
   return department.areas.find(area => area.name === cameraAreaName) ?? department.areas[0];
 }
+
+export function cameraIsActive(camera: { status: string }): boolean {
+  return ["online", "starting", "waiting"].includes(camera.status);
+}

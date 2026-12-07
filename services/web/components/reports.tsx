@@ -138,7 +138,7 @@ function rollup(rows: ActivityEvent[]) {
   );
 }
 export function Reports() {
-  const groups=useDepartments();
+  const groups=useDepartments(true);
   const query = useEvents();
   const [f, setFilters] = useState<Filters>(allFilters);
   const [selected, select] = useState("");

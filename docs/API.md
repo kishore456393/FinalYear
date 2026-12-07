@@ -85,10 +85,11 @@ An authenticated internal inference endpoint supplies a versioned set of encrypt
 
 | Method and path | Behavior |
 |---|---|
-| GET /departments | Visible departments with nested areas |
-| POST /departments, PATCH or DELETE /departments/{id} | Create, rename or remove an empty department |
+| GET /departments | Visible current departments with nested areas. Reports can request `?include_archived=true` under the same department access rules. |
+| POST /departments, PATCH or DELETE /departments/{id} | Create, rename or archive a department. Move or delete its current cameras and reassign its employees first (409). Archived names remain reserved and their history remains available. |
 | POST /departments/{id}/areas, PATCH or DELETE /areas/{id} | Manage rooms |
 | PATCH /cameras/{id}/area | Move a stopped camera to an accessible area |
+| DELETE /cameras/{id} | Remove a stopped camera from setup and revoke its live access. Keep its historical records. Returns 409 while running. |
 | POST /departments/{id}/start or /stop | Per-camera results for a department command |
 | GET or POST /departments/{id}/roster, DELETE /departments/{id}/roster/{shift} | List, add or remove shift hints |
 | POST /events/views/{id}/evidence-url | Issue a session-bound link to an available individual view |

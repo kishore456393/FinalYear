@@ -75,6 +75,7 @@ Employee deletion clears event identity links and deletes the employee, consent 
 | 0011 | Event views map source event IDs to a stable event. A unique index permits one primary view per event. Each view records its camera, recording area, snapshot key, capture time and clarity score. Legacy events receive one primary view. |
 | 0012 | Existing cameras default to single-workstation mode with a null station. Several-workstation cameras have no camera-wide station. |
 | 0013 | Camera regions store normalized rectangle coordinates and station UUIDs. Shift assignments reference an organization-scoped department and employee, a station, and a start/end time. |
+| 0015 | Departments have an archive flag. Archived departments retain their original names, access rules, and historical records. Camera setup, live controls, and new employee assignments use current departments. |
 | 0014 | Coverage periods record live or uncovered time for a camera in its recording area. Retention runs record only the organization, time and removal/failure counts. |
 
 The primary event ID survives selection of a clearer camera. Retained view IDs support replay even after a supporting snapshot expires. Empty locations can be deleted while referenced history prevents deletion. [Migration SQL](MULTI_CAMERA_DEMO.md#migration-sql)

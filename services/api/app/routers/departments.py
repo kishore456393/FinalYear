@@ -20,8 +20,10 @@ router = APIRouter()
 
 
 @router.get("/departments")
-async def tree(db: ManagerDatabase, m: Manager) -> list[DepartmentView]:
-    return await service.tree(db, m.org_id)
+async def tree(
+    db: ManagerDatabase, m: Manager, include_archived: bool = False
+) -> list[DepartmentView]:
+    return await service.tree(db, m.org_id, include_archived=include_archived)
 
 
 @router.post("/departments", status_code=201)

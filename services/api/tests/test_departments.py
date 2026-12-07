@@ -1,4 +1,6 @@
 import asyncio
+import json
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
@@ -6,6 +8,35 @@ from fastapi.testclient import TestClient
 from app.commands.manager_departments import assign
 from app.core.workspace import manager_guard
 from app.services.auth import ManagerIdentity
+
+
+def record_event(client: TestClient, camera: str) -> str:
+    now = datetime.now(UTC).isoformat()
+    event_id = str(uuid4())
+    event = {
+        "event_id": event_id,
+        "camera_id": camera,
+        "started_at": now,
+        "ended_at": now,
+        "rule_fired_at": now,
+        "activity": "extended_interaction",
+        "confidence": 0.9,
+    }
+    token = client.app.state.config.api_service_token.get_secret_value()
+    response = client.post(
+        "/internal/events",
+        data={"event": json.dumps(event)},
+        files={
+            "snapshot": (
+                "test.jpg",
+                b"\xff\xd8\xff\xe0fixture\xff\xd9",
+                "image/jpeg",
+            )
+        },
+        headers={"X-Service-Token": token},
+    )
+    assert response.status_code == 200
+    return event_id
 
 
 def test_hierarchy_scope_and_history(
@@ -26,12 +57,15 @@ def test_hierarchy_scope_and_history(
     assert client.patch(f"/areas/{room}", json={"name": "East"}).status_code == 200
     assert client.delete(f"/areas/{room}").status_code == 409
     assert client.delete(f"/departments/{dept}").status_code == 409
-    assert client.post("/settings/demo-data").status_code == 200
-    event = client.get("/events").json()[0]
+    source = client.post(
+        "/cameras",
+        json={"name": "B", "source_type": "webcam", "source": "0"},
+    ).json()["id"]
+    employee = {"name": "Fixture", "code": "FIX", "department": "", "consent": True}
+    assert client.post("/employees", json=employee).status_code == 201
+    event_id = record_event(client, source)
     assert (
-        client.patch(
-            f"/cameras/{event['camera_id']}/area", json={"area_id": room}
-        ).status_code
+        client.patch(f"/cameras/{source}/area", json={"area_id": room}).status_code
         == 204
     )
 
@@ -43,7 +77,7 @@ def test_hierarchy_scope_and_history(
     assert [g["id"] for g in client.get("/departments").json()] == [dept]
     assert client.get("/events").json() == []
     assert client.get("/employees").json() == []
-    assert client.post(f"/events/{event['event_id']}/evidence-url").status_code == 404
+    assert client.post(f"/events/{event_id}/evidence-url").status_code == 404
     assert (
         client.patch(
             f"/cameras/{key}/area", json={"area_id": str(manager.org_id)}
@@ -59,6 +93,7 @@ def test_hierarchy_scope_and_history(
         ("patch", f"/areas/{room}", {"name": "Invalid"}),
         ("delete", f"/areas/{room}", None),
         ("patch", f"/cameras/{key}/area", {"area_id": room}),
+        ("delete", f"/cameras/{key}", None),
     ]
     for method, path, data in writes:
         assert client.request(method, path, json=data).status_code == 404
@@ -95,10 +130,62 @@ def test_location_validation_and_deletion(
         )
     dept = client.post("/departments", json={"name": "South"}).json()["id"]
     room = client.post(f"/departments/{dept}/areas", json={"name": "A"}).json()["id"]
-    assert client.delete(f"/areas/{room}").status_code == 204
+    camera = client.post(
+        "/cameras",
+        json={"name": "Phone", "source_type": "webcam", "source": "0", "area_id": room},
+    ).json()["id"]
+    assert client.delete(f"/departments/{dept}").status_code == 409
+    assert client.delete(f"/cameras/{camera}").status_code == 204
+    assert client.post(f"/cameras/{camera}/live-url").status_code == 404
     assert client.delete(f"/departments/{dept}").status_code == 204
     assert client.delete(f"/departments/{manager.org_id}").status_code == 409
     assert client.delete(f"/areas/{uuid4()}").status_code == 404
+
+
+def test_camera_deletion_keeps_recorded_history(
+    workspace: tuple[TestClient, ManagerIdentity, ManagerIdentity], monkeypatch
+) -> None:
+    from unittest.mock import AsyncMock
+
+    import httpx
+
+    client, _, _ = workspace
+    dept = client.post("/departments", json={"name": "Studio"}).json()["id"]
+    room = client.post(f"/departments/{dept}/areas", json={"name": "A"}).json()["id"]
+    camera = client.post(
+        "/cameras",
+        json={"name": "Phone", "source_type": "webcam", "source": "0", "area_id": room},
+    ).json()["id"]
+    camera_path = f"/cameras/{camera}"
+    worker = AsyncMock()
+    monkeypatch.setattr("app.services.cameras.call_worker", worker)
+    worker.return_value = httpx.Response(200, json={"status": "starting"})
+    assert client.post(camera_path + "/start").status_code == 200
+    assert client.delete(camera_path).status_code == 409
+    worker.return_value = httpx.Response(200, json={"status": "offline"})
+    assert client.post(camera_path + "/stop").status_code == 200
+    event_id = record_event(client, camera)
+    assert client.delete(camera_path).status_code == 204
+    assert client.get("/cameras").json() == []
+    assert client.post(camera_path + "/start").status_code == 404
+    assert client.delete(f"/departments/{dept}").status_code == 204
+    assert dept not in {row["id"] for row in client.get("/departments").json()}
+    historical = client.get("/departments?include_archived=true").json()
+    assert dept in {row["id"] for row in historical}
+    assert client.post(f"/departments/{dept}/start").status_code == 404
+    assert (
+        client.post(
+            "/cameras",
+            json={
+                "name": "New",
+                "source_type": "webcam",
+                "source": "0",
+                "area_id": room,
+            },
+        ).status_code
+        == 404
+    )
+    assert client.get("/events").json()[0]["event_id"] == event_id
 
 
 def test_department_start_stop_scope(

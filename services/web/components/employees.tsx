@@ -1,5 +1,4 @@
 "use client";
-import {Roster} from "./roster";
 import { useQuery } from "@tanstack/react-query";
 import { ImageOff, Plus, ScanFace, Search } from "lucide-react";
 import { useState, type FormEvent } from "react";
@@ -187,7 +186,6 @@ export function Employees() {
   }
   return (
     <>
-      <Roster employees={list.data ?? []}/>
       <div className="toolbar">
         <label className="search">
           <Search size={17} />

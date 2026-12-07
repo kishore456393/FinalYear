@@ -6,7 +6,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { CoveragePanel } from "./coverage";
 import { useDepartments, type Department } from "./departments";
 import { api, request } from "../lib/api";
-import { cameraArea, cameraAreaName, departmentCameras } from "../lib/camera-groups";
+import { cameraArea, cameraAreaName, cameraIsActive, departmentCameras } from "../lib/camera-groups";
 import { Badge, Empty, Modal, Notice, Skeleton } from "./workspace-ui";
 
 type Region={station_id:string;left:number;top:number;right:number;bottom:number};
@@ -199,7 +199,8 @@ async function controlDepartment(id: string, action: "start" | "stop") {
 type SetupDialog =
   | { kind: "create" }
   | { kind: "existing"; department: Department }
-  | { kind: "camera"; areaId: string; camera?: Camera };
+  | { kind: "camera"; areaId: string; camera?: Camera }
+  | { kind: "delete"; target: Camera | Department; resource: "cameras" | "departments" };
 
 export function Cameras() {
   const list = useCameras();
@@ -263,6 +264,9 @@ export function Cameras() {
           body: JSON.stringify({ area_id: areaId }),
         });
         await list.refetch();
+      } else if (dialog?.kind === "delete") {
+        await api(dialog.resource + "/" + dialog.target.id, { method: "DELETE" });
+        await Promise.all([groups.refetch(), list.refetch()]);
       }
       open();
     });
@@ -271,7 +275,9 @@ export function Cameras() {
   if (list.isPending || groups.isPending) return <Skeleton />;
   if (list.error || groups.error) return <Notice error>{list.error?.message || groups.error?.message}</Notice>;
   const cameras = list.data;
-  const departments = [...groups.data].sort((a, b) =>
+  const departments = groups.data.filter(group =>
+    !group.is_default || departmentCameras(group, cameras).length > 0,
+  ).sort((a, b) =>
     Number(b.id === lastCreated) - Number(a.id === lastCreated),
   );
   const outsideCameras = dialog?.kind === "existing"
@@ -279,14 +285,18 @@ export function Cameras() {
     : [];
 
   return <div className="stack">
-    {departments.some(department => department.can_create_department) &&
+    {groups.data.some(department => department.can_create_department) &&
       <div className="toolbar">
         <button className="action" disabled={busy} onClick={() => open({ kind: "create" })}>
           <Plus size={16} /> Create department
         </button>
       </div>}
     {!dialog && notice && <Notice error={notice.error}>{notice.text}</Notice>}
-    {!departments.length && <Empty>No departments assigned.</Empty>}
+    {!departments.length && <Empty>
+      {groups.data.some(department => department.can_create_department)
+        ? "Create a department to add cameras."
+        : "No camera departments to show."}
+    </Empty>}
     {departments.map(department => {
       const members = departmentCameras(department, cameras);
       return <section className="panel stack" key={department.id}>
@@ -316,6 +326,11 @@ export function Cameras() {
             </button>,
           )}
           {!!members.length && <Link className="action quiet" href="/live">View Live</Link>}
+          {!department.is_default &&
+            <button className="action quiet" disabled={busy} onClick={() =>
+              open({ kind: "delete", target: department, resource: "departments" })}>
+              Delete department
+            </button>}
         </div>
         {!members.length && <Empty>Add cameras to this department to start detection.</Empty>}
         {!!members.length && <div className="workspace-grid">
@@ -330,6 +345,10 @@ export function Cameras() {
                   await api("cameras/" + camera.id + "/stop", { method: "POST" });
                   await list.refetch();
                 })}>Stop camera</button>}
+              <button className="action quiet" disabled={busy} onClick={() =>
+                open({ kind: "delete", target: camera, resource: "cameras" })}>
+                Delete camera
+              </button>
             </div>
           </article>)}
         </div>}
@@ -337,7 +356,22 @@ export function Cameras() {
     })}
     {dialog?.kind === "camera" && <CameraEditor camera={dialog.camera} areaId={dialog.areaId}
       close={() => open()} saved={() => { open(); void list.refetch(); }} />}
-    {dialog && dialog.kind !== "camera" &&
+    {dialog?.kind === "delete" &&
+      <Modal title={dialog.resource === "cameras" ? "Delete camera" : "Delete department"}
+        close={() => { if (!busy) open(); }}>
+        <form className="stack" onSubmit={submit}>
+          <p>Delete <strong>{dialog.target.name}</strong>?</p>
+          <p>{dialog.resource === "cameras"
+            ? "Stop the camera first. Its saved alerts and coverage will remain."
+            : "Move or delete its cameras and reassign its employees first. Its recorded history will remain in Reports."}</p>
+          {notice && <Notice error>{notice.text}</Notice>}
+          <div className="toolbar">
+            <button type="button" className="action quiet" disabled={busy} onClick={() => open()}>Cancel</button>
+            <button className="action" disabled={busy}>Delete</button>
+          </div>
+        </form>
+      </Modal>}
+    {(dialog?.kind === "create" || dialog?.kind === "existing") &&
       <Modal title={dialog.kind === "create" ? "Create department" : "Add a camera to " + dialog.department.name}
         close={() => { if (!busy) open(); }}>
         <form className="stack" onSubmit={submit}>
@@ -477,10 +511,13 @@ export function Live() {
   if (list.error || groups.error) return <Notice error>{list.error?.message || groups.error?.message}</Notice>;
   if (!groups.data.length) return <Empty>No departments assigned.</Empty>;
   const focused = list.data.find(c => c.id === focus);
+  const activeDepartments = groups.data
+    .map(department => ({ department, cameras: departmentCameras(department, list.data) }))
+    .filter(group => group.cameras.some(cameraIsActive));
   return <div className="stack">
     {message && <Notice error>{message}</Notice>}
-    {groups.data.map(d => {
-      const cameras = departmentCameras(d, list.data);
+    {!activeDepartments.length && <Empty>No active departments. Start cameras on the Cameras page.</Empty>}
+    {activeDepartments.map(({ department: d, cameras }) => {
       const live = cameras.filter(c=>c.status==="online").length;
       const waiting = cameras.filter(c=>c.status==="waiting").length;
       const isOpen = !collapsed.has(d.id);
@@ -493,17 +530,17 @@ export function Live() {
           <button className="action quiet" disabled={!cameras.length || !!busy} onClick={() => control(d.id,"stop")}>Stop department</button>
         </div>
         <div id={"feeds-"+d.id} hidden={!isOpen}>
-          {isOpen && (!cameras.length ? <Empty>Add cameras to this department on the Cameras page.</Empty> :
-            <div className="workspace-grid">{cameras.map(c => <article className="panel stack" key={c.id}>
+          {isOpen && <div className="workspace-grid">{cameras.map(c => <article className="panel stack" key={c.id}>
                   {c.status === "online" ? <>
                     <Feed camera={c} tile={cameras.length > 1} debug={cameras.length === 1}/>
                     <div className="toolbar"><Badge tone="ok">Live</Badge><button className="action quiet" onClick={()=>setFocus(c.id)}>Focus on {c.name}</button></div>
                   </> : <div className="camera-heading"><strong>{c.name}</strong><Badge>{c.status==="unavailable"?"error":c.status}</Badge></div>}
-            </article>)}</div>)}
+            </article>)}</div>}
         </div>
       </section>;
     })}
-    <CoveragePanel live/>
+    {!!activeDepartments.length &&
+      <CoveragePanel live departmentIds={activeDepartments.map(({ department }) => department.id)} />}
     {focus && <Modal title={focused?.name || "Camera"} close={()=>setFocus("")}>
       {focused?.status==="online" ? <Feed camera={focused} debug/> : <Empty>Camera offline.</Empty>}
     </Modal>}

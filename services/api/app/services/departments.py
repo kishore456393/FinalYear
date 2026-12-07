@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.workspace import audit
-from app.models import Area, Department, Employee
+from app.models import Area, Camera, Department, Employee
 from app.repositories.cameras import get_camera
 from app.repositories.scope import (
     require_department,
@@ -18,8 +18,12 @@ from app.schemas.departments import AreaView, DepartmentView
 from app.services.auth import ManagerIdentity
 
 
-async def tree(db: AsyncSession, org: UUID) -> list[DepartmentView]:
+async def tree(
+    db: AsyncSession, org: UUID, *, include_archived: bool = False
+) -> list[DepartmentView]:
     query = select(Department).where(Department.org_id == org).order_by(Department.name)
+    if not include_archived:
+        query = query.where(Department.archived.is_(False))
     allowed = scope(db)
     if allowed is not None:
         query = query.where(Department.id.in_(allowed))
@@ -48,7 +52,7 @@ async def tree(db: AsyncSession, org: UUID) -> list[DepartmentView]:
 async def department(db: AsyncSession, org: UUID, key: UUID) -> Department:
     require_department(db, key)
     row = await db.get(Department, (org, key), with_for_update=True)
-    if row is None:
+    if row is None or row.archived:
         raise HTTPException(404, "Department not found.")
     return row
 
@@ -56,7 +60,16 @@ async def department(db: AsyncSession, org: UUID, key: UUID) -> Department:
 async def area(db: AsyncSession, org: UUID, key: UUID) -> Area:
     row = await db.scalar(
         select(Area)
-        .where(Area.org_id == org, Area.id == key, Area.id.in_(visible_areas(db, org)))
+        .join(
+            Department,
+            (Department.org_id == Area.org_id) & (Department.id == Area.department_id),
+        )
+        .where(
+            Area.org_id == org,
+            Area.id == key,
+            Area.id.in_(visible_areas(db, org)),
+            Department.archived.is_(False),
+        )
         .with_for_update()
     )
     if row is None:
@@ -127,16 +140,38 @@ async def remove(
 ) -> None:
     row = await area(db, m.org_id, key) if room else await department(db, m.org_id, key)
     protect_default(m.org_id, row.id)
-    await db.delete(row)
-    await flush(db)
-    audit(db, m, "area.delete" if room else "department.delete", key)
+    if room:
+        await db.delete(row)
+        await flush(db)
+        audit(db, m, "area.delete", key)
+        return
+
+    cameras = (
+        select(Camera.id)
+        .join(Area, (Area.org_id == Camera.org_id) & (Area.id == Camera.area_id))
+        .where(
+            Camera.org_id == m.org_id,
+            Area.department_id == key,
+            Camera.is_active.is_(True),
+        )
+    )
+    employees = select(Employee.id).where(
+        Employee.org_id == m.org_id, Employee.department_id == key
+    )
+    if await db.scalar(select(cameras.exists() | employees.exists())):
+        raise HTTPException(
+            409,
+            "Move or delete this department's cameras and reassign its employees first.",
+        )
+    row.archived = True
+    audit(db, m, "department.delete", key)
 
 
 async def move(
     db: AsyncSession, m: ManagerIdentity, camera_id: UUID, area_id: UUID
 ) -> None:
-    camera = await get_camera(db, m.org_id, camera_id, True)
     target = await area(db, m.org_id, area_id)
+    camera = await get_camera(db, m.org_id, camera_id, True)
     if camera.last_status not in ("offline", "stopped"):
         raise HTTPException(409, "Stop the camera before moving it.")
     camera.area_id = target.id

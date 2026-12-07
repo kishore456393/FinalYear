@@ -59,8 +59,12 @@ def test_media_views_are_audited_per_request(
         ),
     )
     assert client.post("/settings/demo-data").status_code == 200
-    event = client.get("/events").json()[0]
-    camera_id, event_id = event["camera_id"], event["event_id"]
+    event_id = client.get("/events").json()[0]["event_id"]
+    camera = client.post(
+        "/cameras", json={"name": "Fixture", "source_type": "webcam", "source": "0"}
+    )
+    assert camera.status_code == 201
+    camera_id = camera.json()["id"]
     paths = [
         (f"/cameras/{camera_id}/live-url", "media.view.live", camera_id),
         (f"/events/{event_id}/evidence-url", "media.view.snapshot", event_id),
@@ -74,6 +78,10 @@ def test_media_views_are_audited_per_request(
         del client.app.dependency_overrides[manager_guard]
         assert client.get(grant).status_code == 401
         client.app.dependency_overrides[manager_guard] = lambda: manager
+
+    live_grant = client.post(f"/cameras/{camera_id}/live-url").json()["url"]
+    assert client.delete(f"/cameras/{camera_id}").status_code == 204
+    assert client.get(live_grant.removeprefix("/api")).status_code == 404
 
     async def read_audit() -> list[AuditLog]:
         async with client.app.state.database_sessions() as db:

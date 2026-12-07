@@ -5,14 +5,14 @@ import {api} from "../lib/api";
 import {Empty, Notice, Panel, Skeleton} from "./workspace-ui";
 
 type Coverage={camera_id:string;camera:string;area_id:string;department_id:string;department:string;live_seconds:number;observed_seconds:number;gaps:{start:string;end:string}[]};
-export function CoveragePanel({live=false,department="",area="",camera="",from="",to=""}:{live?:boolean;department?:string;area?:string;camera?:string;from?:string;to?:string}){
+export function CoveragePanel({live=false,department="",departmentIds,area="",camera="",from="",to=""}:{live?:boolean;department?:string;departmentIds?:string[];area?:string;camera?:string;from?:string;to?:string}){
   const query=useQuery({queryKey:["coverage",from,to],queryFn:()=>{
     const q=new URLSearchParams();
     if(from)q.set("start",new Date(from+"T00:00:00").toISOString());
     if(to){const end=new Date(to+"T00:00:00");end.setDate(end.getDate()+1);q.set("end",end.toISOString());}
     return api<Coverage[]>("reports/coverage?"+q);
   },refetchInterval:10000});
-  const rows=(query.data??[]).filter(r=>(!department||department===r.department_id)&&(!area||area===r.area_id)&&(!camera||camera===r.camera_id));
+  const rows=(query.data??[]).filter(r=>(!department||department===r.department_id)&&(!departmentIds||departmentIds.includes(r.department_id))&&(!area||area===r.area_id)&&(!camera||camera===r.camera_id));
   const totals=new Map<string,{label:string;live:number;total:number}>();
   for(const r of rows){
     for(const [key,label] of [["d"+r.department_id,"Department · "+r.department],["c"+r.camera_id,r.camera]]){

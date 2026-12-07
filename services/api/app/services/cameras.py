@@ -136,21 +136,35 @@ async def control(
     db: AsyncSession, m: ManagerIdentity, c: Settings, key: UUID, action: str
 ) -> CameraView:
     row = await get_camera(db, m.org_id, key, True)
-    payload = (
-        {
+    payload = None
+    if action == "start":
+        department_id = (
+            await db.execute(
+                select(Area.department_id).where(
+                    Area.org_id == m.org_id, Area.id == row.area_id
+                )
+            )
+        ).scalar_one()
+        payload = {
             **private_source(row, c),
             "org_id": str(m.org_id),
-            "department_id": str((await area(db, m.org_id, row.area_id)).department_id),
+            "department_id": str(department_id),
             "station_id": str(row.station_id) if row.station_id else None,
             "regions": row.regions,
         }
-        if action == "start"
-        else None
-    )
     result = await call_worker(c, f"/cameras/{key}/{action}", payload=payload)
     row.last_status = result.json()["status"]
     audit(db, m, "camera." + action, key)
     return view(row, {"status": row.last_status})
+
+
+async def remove(db: AsyncSession, m: ManagerIdentity, key: UUID) -> None:
+    row = await get_camera(db, m.org_id, key, True)
+    if row.last_status not in ("offline", "stopped"):
+        raise HTTPException(409, "Stop the camera before deleting it.")
+    row.is_active = False
+    row.rtsp_url_encrypted = ""
+    audit(db, m, "camera.delete", key)
 
 
 async def live(

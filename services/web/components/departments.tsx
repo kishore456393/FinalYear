@@ -10,9 +10,9 @@ export type Department = Area & {
   can_create_department: boolean;
 };
 
-export function useDepartments() {
+export function useDepartments(includeArchived = false) {
   return useQuery({
-    queryKey: ["departments"],
-    queryFn: () => api<Department[]>("departments"),
+    queryKey: ["departments", includeArchived],
+    queryFn: () => api<Department[]>(includeArchived ? "departments?include_archived=true" : "departments"),
   });
 }
