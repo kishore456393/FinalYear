@@ -1,5 +1,6 @@
+import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from anyio import CapacityLimiter
 from fastapi import FastAPI, Request
@@ -18,11 +19,13 @@ from app.routers.auth import (
 )
 from app.routers.auth import router as auth_router
 from app.routers.cameras import router as camera_router
+from app.routers.departments import router as department_router
 from app.routers.employees import router as employee_router
 from app.routers.events import router as event_router
 from app.routers.health import router as health_router
 from app.routers.setup import router as setup_router
 from app.services.login import AuthRateLimit, LoginLimited, LoginService
+from app.services.monitor import monitor
 from app.services.sessions import InvalidSession, SessionService, WrongRole
 from app.services.setup import SetupService
 
@@ -62,7 +65,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 LoginService(config, app.state.sessions) if app.state.sessions else None
             )
             app.state.session_limits = AuthRateLimit(config)
-            yield
+            maintenance = asyncio.create_task(
+                monitor(app.state.database_sessions, config)
+            )
+            try:
+                yield
+            finally:
+                maintenance.cancel()
+                with suppress(asyncio.CancelledError):
+                    await maintenance
         finally:
             await repository.close()
 
@@ -84,6 +95,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router)
     app.include_router(setup_router)
     app.include_router(employee_router)
+    app.include_router(department_router)
     app.include_router(camera_router)
     app.include_router(event_router)
     return app

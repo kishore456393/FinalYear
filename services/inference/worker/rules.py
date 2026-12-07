@@ -85,6 +85,8 @@ class Trigger:
     activity: str
     track: Track
     duration: float
+    partner_id: int | None = None
+    clarity_score: float = 0
 
 
 # Existing settings store the window and required support in units of 0.3 seconds.
@@ -170,7 +172,11 @@ class Rules:
                 config["cooldown_seconds"],
             )
             if start is not None:
-                hits.append(Trigger(activity, track, now - start))
+                hits.append(
+                    Trigger(
+                        activity, track, now - start, ids[1] if len(ids) > 1 else None
+                    )
+                )
 
         for track in tracks:
             key = track.key

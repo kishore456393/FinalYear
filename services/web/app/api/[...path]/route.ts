@@ -4,6 +4,8 @@ import { forwardCookie } from "../../../lib/auth-server";
 const resources = new Set([
   "employees",
   "cameras",
+  "departments",
+  "areas",
   "events",
   "reports",
   "settings",

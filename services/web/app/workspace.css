@@ -642,3 +642,13 @@ dt {
     display: none;
   }
 }
+
+.dialog:has(.feed) {
+  width: min(78rem, 94vw);
+}
+.feed img, .feed .skeleton {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+}

@@ -1,18 +1,21 @@
+from datetime import UTC, datetime, timedelta
 from hmac import compare_digest
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import FileResponse
-from pydantic import ValidationError
+from pydantic import AwareDatetime, ValidationError
 from starlette.datastructures import UploadFile
 
-from app.core.workspace import Config, Database, Manager, audit
+from app.core.workspace import Config, Database, Manager, ManagerDatabase, audit
 from app.models import RuleSettings
-from app.repositories.events import event, listing, thresholds
+from app.repositories.events import event, listing, supporting_view, thresholds
+from app.repositories.scope import require_site
 from app.repositories.setup import saved_org_id
 from app.schemas.cameras import MediaGrant
 from app.schemas.events import EventInput, EventView, Review, TemplateFeed, Thresholds
+from app.services.coverage import Coverage, coverage
 from app.services.events import ingest, remove_event, review, seed, template_feed
 from app.services.media import issue, verify
 
@@ -20,12 +23,13 @@ router = APIRouter()
 
 
 @router.get("/settings")
-async def settings(db: Database, m: Manager) -> Thresholds:
+async def settings(db: ManagerDatabase, m: Manager) -> Thresholds:
     return await thresholds(db, m.org_id)
 
 
 @router.patch("/settings")
-async def configure(data: Thresholds, db: Database, m: Manager) -> Thresholds:
+async def configure(data: Thresholds, db: ManagerDatabase, m: Manager) -> Thresholds:
+    require_site(db)
     await db.merge(RuleSettings(org_id=m.org_id, thresholds=data.model_dump()))
     audit(db, m, "settings.update")
     return data
@@ -75,30 +79,30 @@ async def receive(
 
 
 @router.get("/events")
-async def events(db: Database, m: Manager) -> list[EventView]:
+async def events(db: ManagerDatabase, m: Manager) -> list[EventView]:
     audit(db, m, "event.list")
     return await listing(db, m.org_id)
 
 
 @router.patch("/events/{key}")
-async def update(key: UUID, data: Review, db: Database, m: Manager) -> EventView:
+async def update(key: UUID, data: Review, db: ManagerDatabase, m: Manager) -> EventView:
     return await review(db, m, key, data)
 
 
 @router.delete("/events/{key}", status_code=204)
-async def remove(key: UUID, db: Database, m: Manager) -> None:
+async def remove(key: UUID, db: ManagerDatabase, m: Manager) -> None:
     await remove_event(db, m, key)
 
 
 @router.post("/events/{key}/evidence-url")
-async def evidence(key: UUID, db: Database, m: Manager, c: Config) -> MediaGrant:
+async def evidence(key: UUID, db: ManagerDatabase, m: Manager, c: Config) -> MediaGrant:
     await event(db, m.org_id, key)
     return issue(db, m, c, "snapshot", key)
 
 
 @router.get("/media/snapshot/{key}")
 async def snapshot(
-    key: UUID, ticket: str, db: Database, m: Manager, c: Config
+    key: UUID, ticket: str, db: ManagerDatabase, m: Manager, c: Config
 ) -> FileResponse:
     row = await event(db, m.org_id, key)
     verify(m, c, "snapshot", key, ticket)
@@ -117,5 +121,49 @@ async def snapshot(
 
 
 @router.post("/settings/demo-data")
-async def demo(db: Database, m: Manager, c: Config) -> dict[str, int]:
+async def demo(db: ManagerDatabase, m: Manager, c: Config) -> dict[str, int]:
+    require_site(db)
     return {"added": await seed(db, m, c)}
+
+
+@router.post("/events/views/{key}/evidence-url")
+async def view_grant(
+    key: UUID, db: ManagerDatabase, m: Manager, c: Config
+) -> MediaGrant:
+    await supporting_view(db, m.org_id, key)
+    return issue(db, m, c, "view", key)
+
+
+@router.get("/media/view/{key}")
+async def supporting_snapshot(
+    key: UUID, ticket: str, db: ManagerDatabase, m: Manager, c: Config
+) -> FileResponse:
+    view = await supporting_view(db, m.org_id, key)
+    verify(m, c, "view", key, ticket)
+    path = c.evidence_dir / view.snapshot_key
+    if not path.is_file():
+        raise HTTPException(404, "Snapshot unavailable.")
+    audit(db, m, "media.view.supporting", key)
+    return FileResponse(
+        path,
+        media_type="image/png" if path.suffix == ".png" else "image/jpeg",
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.get("/reports/coverage")
+async def coverage_report(
+    db: ManagerDatabase,
+    m: Manager,
+    start: AwareDatetime | None = None,
+    end: AwareDatetime | None = None,
+) -> list[Coverage]:
+    until = min(end or datetime.now(UTC), datetime.now(UTC))
+    since = start or until - timedelta(days=1)
+    if until <= since:
+        raise HTTPException(422, "Invalid reporting interval.")
+    audit(db, m, "coverage.read")
+    return await coverage(db, m.org_id, since, until)

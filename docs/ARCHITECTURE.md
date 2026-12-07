@@ -4,7 +4,7 @@ The [20-day plan](TASKS.md) defines the final-year demo and its task order. The 
 
 ## Demo mode
 
-1. **Run inference on Windows.** Use a Python 3.11 virtual environment so inference can access the GPU and webcam. PostgreSQL and the API run in Docker. A single private `source` setting selects a video file, webcam index `0`, a phone HTTP/MJPEG URL, or a CCTV RTSP URL. Process one source at a time. YOLO11 detects people and the tracker follows them within the current stream session. Omit source URLs from logs and API responses. [ADR-002](DECISIONS/ADR-002-demo-windows-inference.md)
+1. **Run inference on Windows.** Use a Python 3.11 virtual environment so inference can access the GPU and webcam. PostgreSQL and the API run in Docker. Each camera has an encrypted private source for a video file, a webcam index, HTTP/MJPEG or RTSP. The worker shares the pose and phone models on one GPU execution thread. Active cameras take turns and maintain separate ByteTrack, rule and identity state. Department start and stop commands operate on all active camera records in that department. YOLO11 detects people and the tracker follows them within the current stream session. Omit source URLs from logs and API responses. [ADR-002](DECISIONS/ADR-002-demo-windows-inference.md)
 2. **Generate annotated MJPEG in inference.** The dashboard displays it in an `<img>` through an API route that forwards bytes from the private inference service. Issuance is audited and the API checks the manager session, organization, signature, and expiry. End the stream by the URL expiry and stop the player if renewal fails. Use synthetic frames while approval or live redaction is pending. [ADR-003](DECISIONS/ADR-003-demo-mjpeg.md)
 3. **Poll for alerts every two seconds.** The manager dashboard fetches committed events through REST, catches up across pages, and deduplicates by event ID. [ADR-004](DECISIONS/ADR-004-demo-alert-polling.md)
 4. **Post events through authenticated REST.** Inference retries with the original event ID and rule-firing timestamp. The API checks the worker's organization and camera, validates any employee link, and saves the event and its evidence status in one transaction. Redis Streams are part of the target production design and are optional for the demo profile. [ADR-005](DECISIONS/ADR-005-demo-event-ingest.md)
@@ -60,3 +60,11 @@ Camera drop -> backoff reconnect + health flag; Redis down -> workers retry; low
 /health endpoints, structured JSON logs, Prometheus metrics (fps, latency, queue depth), Grafana dashboard.
 ### Later deployment options
 Compose -> Kubernetes, multi-GPU, cross-camera Re-ID.
+
+## Multi-camera demo
+
+Site records own departments, areas and cameras. The shared budget defaults to 10 FPS, with a minimum target of 2 FPS for each of two or more active cameras. Six active cameras therefore target 12 FPS. Further starts enter a FIFO waiting queue. Signed tile streams default to 320 pixels wide and 2 FPS. Focus mode uses the full annotated image.
+
+Camera mode determines station evidence. A single-workstation camera can have one station ID. For several workstations, the bottom centre of a track box must select an unambiguous marked station. Direct observations can support another camera in the same department when both see the same configured station at overlapping times. Expired observations, conflicts, multiple occupants in one view and withdrawn eligibility limit propagation. A manual shift assignment is available for manager review. It never establishes identity.
+
+The API maintenance task polls frame freshness every five seconds by default. The reporting denominator is observed camera time, summed across cameras for a department. A delayed observation following a live period records the unverified interval as uncovered. Each evidence view retains its recording area. See [browser checks and benchmark conditions](MULTI_CAMERA_DEMO.md).

@@ -14,13 +14,16 @@ from app.core.config import Settings
 from app.core.workspace import audit
 from app.models import (
     ActivityEvent,
+    Area,
     Camera,
     Consent,
     Employee,
+    EventCameraView,
     FaceEmbedding,
     Organization,
 )
 from app.repositories.cameras import get_camera
+from app.repositories.departments import employee_department
 from app.repositories.events import event, listing, thresholds
 from app.schemas.events import (
     EncryptedTemplate,
@@ -35,7 +38,7 @@ from app.services.employees import eligible
 
 async def template_feed(db: AsyncSession, org: UUID) -> TemplateFeed:
     stmt = (
-        select(FaceEmbedding, Employee.name)
+        select(FaceEmbedding, Employee.name, Employee.department_id)
         .join(
             Employee,
             (Employee.org_id == FaceEmbedding.org_id)
@@ -54,16 +57,20 @@ async def template_feed(db: AsyncSession, org: UUID) -> TemplateFeed:
         )
         .order_by(FaceEmbedding.employee_id, FaceEmbedding.pose)
     )
+    records = (await db.execute(stmt)).all()
     templates = [
         EncryptedTemplate(
             employee_id=face.employee_id,
             name=name,
             ciphertext=face.ciphertext.decode("ascii"),
         )
-        for face, name in await db.execute(stmt)
+        for face, name, _ in records
     ]
     return TemplateFeed(
-        org_id=org, templates=templates, thresholds=await thresholds(db, org)
+        org_id=org,
+        departments={face.employee_id: dep for face, _, dep in records},
+        templates=templates,
+        thresholds=await thresholds(db, org),
     )
 
 
@@ -91,16 +98,28 @@ async def ingest(
     image: bytes,
     synthetic: bool = False,
 ) -> UUID:
+    # Serialize candidate selection and replay checks across this site's cameras.
+    await db.scalar(
+        select(Organization.id).where(Organization.id == org).with_for_update()
+    )
     camera = await get_camera(db, org, data.camera_id, True)
-    existing = await db.get(ActivityEvent, (org, data.event_id))
+    existing = await db.get(EventCameraView, (org, data.event_id))
     if existing:
         if existing.camera_id != camera.id:
             raise HTTPException(409, "Event identifier conflict.")
         return existing.event_id
+    room = await db.get(Area, (org, camera.area_id))
+    review_needed = data.needs_review
     employee_id = data.employee_id
     if employee_id:
         try:
-            await eligible(db, org, employee_id, lock=True)
+            employee = await eligible(db, org, employee_id, lock=True)
+            if room.department_id != org and employee.department_id not in (
+                org,
+                room.department_id,
+            ):
+                employee_id = None
+                review_needed = True
         except HTTPException as error:
             if error.status_code == 404:
                 raise
@@ -108,16 +127,125 @@ async def ingest(
                 raise
             employee_id = None
     key = f"{org}/{data.event_id}." + ("png" if synthetic else "jpg")
-    row = ActivityEvent(
-        **data.model_dump(exclude={"employee_id", "identity_confidence"}),
-        employee_id=employee_id,
-        identity_confidence=data.identity_confidence if employee_id else None,
-        org_id=org,
-        snapshot_key=key,
-        synthetic=synthetic,
-        severity="needs_review" if data.activity == "extended_interaction" else "alert",
+    window = (await thresholds(db, org)).fusion_window_seconds
+    station = (
+        camera.station_id
+        if camera.mode == "single"
+        else (
+            data.station_id
+            if any(r["station_id"] == str(data.station_id) for r in camera.regions)
+            else None
+        )
     )
-    db.add(row)
+    row = None
+    if window and not review_needed and (employee_id or station):
+        delta = timedelta(seconds=window)
+        other_view = (
+            select(EventCameraView.view_id)
+            .where(
+                EventCameraView.org_id == org,
+                EventCameraView.event_id == ActivityEvent.event_id,
+                EventCameraView.camera_id == camera.id,
+            )
+            .exists()
+        )
+        same_station = (
+            select(EventCameraView.view_id)
+            .where(
+                EventCameraView.org_id == org,
+                EventCameraView.event_id == ActivityEvent.event_id,
+                EventCameraView.station_id == station,
+            )
+            .exists()
+        )
+        subject = (
+            ActivityEvent.employee_id == employee_id if employee_id else same_station
+        )
+        if station and employee_id:
+            subject = subject | (ActivityEvent.employee_id.is_(None) & same_station)
+        candidates = (
+            select(ActivityEvent)
+            .join(
+                Area,
+                (Area.org_id == ActivityEvent.org_id)
+                & (Area.id == ActivityEvent.recorded_area_id),
+            )
+            .where(
+                ActivityEvent.org_id == org,
+                Area.department_id == room.department_id,
+                ActivityEvent.activity == data.activity,
+                ActivityEvent.deleted_at.is_(None),
+                ActivityEvent.synthetic == synthetic,
+                ActivityEvent.started_at.between(
+                    data.started_at - delta, data.started_at + delta
+                ),
+                subject,
+                ~other_view,
+            )
+            .with_for_update()
+        )
+        matches = list(await db.scalars(candidates.limit(2)))
+        if len(matches) == 1:
+            row = matches[0]
+    primary = row is None
+    if row is None:
+        row = ActivityEvent(
+            **data.model_dump(
+                exclude={
+                    "employee_id",
+                    "identity_confidence",
+                    "station_id",
+                    "clarity_score",
+                    "needs_review",
+                }
+            ),
+            employee_id=employee_id,
+            identity_confidence=data.identity_confidence if employee_id else None,
+            org_id=org,
+            recorded_area_id=camera.area_id,
+            snapshot_key=key,
+            synthetic=synthetic,
+            severity="needs_review"
+            if review_needed
+            or data.activity == "extended_interaction"
+            or (camera.mode == "several" and not employee_id and not station)
+            else "alert",
+        )
+        db.add(row)
+        await db.flush()
+    else:
+        previous = (
+            await db.scalars(
+                select(EventCameraView).where(
+                    EventCameraView.org_id == org,
+                    EventCameraView.event_id == row.event_id,
+                    EventCameraView.is_primary,
+                )
+            )
+        ).one()
+        if data.clarity_score > previous.clarity_score:
+            previous.is_primary = False
+            await db.flush()
+            row.snapshot_key = key
+            row.camera_id = camera.id
+            primary = True
+        if employee_id and row.employee_id is None:
+            row.employee_id = employee_id
+            row.identity_confidence = data.identity_confidence
+    db.add(
+        EventCameraView(
+            org_id=org,
+            view_id=data.event_id,
+            event_id=row.event_id,
+            camera_id=camera.id,
+            area_id=camera.area_id,
+            station_id=station,
+            snapshot_key=key,
+            clarity_score=data.clarity_score,
+            is_primary=primary,
+            captured_at=data.rule_fired_at,
+        )
+    )
     await db.flush()
     write_snapshot(c.evidence_dir / key, image)
     return row.event_id
@@ -186,6 +314,7 @@ async def seed(db: AsyncSession, m: ManagerIdentity, c: Settings) -> int:
         db.add(
             Camera(
                 id=camera_id,
+                area_id=m.org_id,
                 org_id=m.org_id,
                 name="Demo · Studio",
                 source_type="file",
@@ -198,6 +327,7 @@ async def seed(db: AsyncSession, m: ManagerIdentity, c: Settings) -> int:
     added = 0
     now = datetime.now(UTC).replace(second=0, microsecond=0)
     demo_ids = []
+    department = await employee_department(db, m.org_id, "Synthetic fixtures")
     for alias in ("Aster", "Birch", "Cedar"):
         key = uuid5(m.org_id, "demo.employee." + alias)
         if not await db.get(Employee, (m.org_id, key)):
@@ -208,6 +338,7 @@ async def seed(db: AsyncSession, m: ManagerIdentity, c: Settings) -> int:
                     code="DEMO-" + key.hex[:10],
                     name="Demo · " + alias,
                     department="Synthetic fixtures",
+                    department_id=department.id,
                     is_active=False,
                 )
             )

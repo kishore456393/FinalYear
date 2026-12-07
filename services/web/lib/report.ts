@@ -4,6 +4,8 @@ export type Filters = {
   from: string;
   to: string;
   employee: string;
+  department:string;
+  area:string;
   camera: string;
   activity: string;
   status: string;
@@ -12,6 +14,7 @@ export const allFilters: Filters = {
   from: "",
   to: "",
   employee: "",
+  department:"",area:"",
   camera: "",
   activity: "",
   status: "",
@@ -34,7 +37,9 @@ export function filterEvents(
     return (
       (!f.from || day >= f.from) &&
       (!f.to || day <= f.to) &&
-      (!f.camera || row.camera_id === f.camera) &&
+      ((!f.department && !f.area && !f.camera) || (row.views?.length ?
+        row.views.some(v=>(!f.camera||v.camera_id===f.camera)&&(!f.area||v.area_id===f.area)&&(!f.department||v.department_id===f.department)):
+        !f.area && !f.department && (!f.camera || row.camera_id===f.camera))) &&
       (!f.activity || row.activity === f.activity) &&
       (!f.status || row.status === f.status) &&
       (!f.employee || (row.employee_id ?? "unknown") === f.employee)
@@ -78,7 +83,7 @@ export function exportCsv(events: ActivityEvent[]) {
     "Status",
     "Detection confidence",
     "Identity similarity",
-    "Synthetic",
+    "Synthetic","Department","Area","Camera count","Primary camera",
   ];
   const data = events.map((e) => [
     e.event_id,
@@ -92,7 +97,7 @@ export function exportCsv(events: ActivityEvent[]) {
     e.status,
     String(e.confidence),
     String(e.identity_confidence ?? ""),
-    String(e.synthetic),
+    String(e.synthetic),e.views?.[0]?.department ?? "",e.views?.[0]?.area ?? "",String(e.views?.length || 1),e.camera,
   ]);
   return (
     [header, ...data].map((row) => row.map(csvCell).join(",")).join("\r\n") +

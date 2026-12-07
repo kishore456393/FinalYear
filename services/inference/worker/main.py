@@ -3,12 +3,14 @@ from contextlib import asynccontextmanager
 from dataclasses import asdict
 from hmac import compare_digest
 from os import environ
+from time import monotonic
 from uuid import UUID
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from .cameras import Cameras
@@ -18,7 +20,16 @@ from .identity import match
 from .vision import Faces, Source, decode_image, jpeg, open_source
 
 
+class Budget(BaseModel):
+    shared_fps: int = Field(ge=1, le=15)
+    minimum_camera_fps: int = Field(ge=1, le=15)
+    active_camera_cap: int = Field(ge=1, le=64)
+
+
 class Start(Source):
+    department_id: UUID | None = None
+    station_id: UUID | None = None
+    regions: list[dict] = Field(default_factory=list, max_length=64)
     org_id: UUID
 
 
@@ -43,8 +54,9 @@ def create_app(config: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         publisher.thread.start()
         yield
-        if cameras.current:
-            await run_in_threadpool(cameras.stop, cameras.current.key)
+        for camera in reversed(cameras.snapshots()):
+            await run_in_threadpool(cameras.stop, camera.key)
+        cameras.budget.executor.shutdown()
         publisher.stop.set()
         await run_in_threadpool(publisher.thread.join, 5)
 
@@ -64,10 +76,23 @@ def create_app(config: Settings | None = None) -> FastAPI:
     def health() -> dict:
         return {"status": "ok"}
 
+    @app.post("/budget", status_code=204)
+    def configure_budget(data: Budget) -> None:
+        cameras.configure(
+            data.shared_fps, data.minimum_camera_fps, data.active_camera_cap
+        )
+
     @app.get("/metrics")
     def metrics() -> dict:
-        camera = cameras.current
-        return {"cameras": {str(camera.key): asdict(camera.metrics)} if camera else {}}
+        return {
+            "cameras": {
+                str(camera.key): {
+                    **asdict(camera.metrics),
+                    "frame_age_seconds": monotonic() - camera.frame_time,
+                }
+                for camera in cameras.snapshots()
+            }
+        }
 
     @app.post("/embed")
     async def embed(request: Request) -> dict:
@@ -109,9 +134,9 @@ def create_app(config: Settings | None = None) -> FastAPI:
 
     @app.post("/templates/refresh/{org}", status_code=204)
     def refresh_templates(org: UUID) -> None:
-        camera = cameras.current
-        if camera and camera.org == org:
-            camera.refresh_templates.set()
+        for camera in cameras.snapshots():
+            if camera.org == org:
+                camera.refresh_templates.set()
 
     @app.post("/sources/test")
     def test(source: Source) -> Response:
@@ -127,10 +152,10 @@ def create_app(config: Settings | None = None) -> FastAPI:
     @app.post("/cameras/{key}/start")
     def start(key: UUID, data: Start) -> dict:
         try:
-            cameras.start(key, data.org_id, data)
+            status = cameras.start(key, data.org_id, data)
         except ValueError:
             raise HTTPException(409, "Stop the active camera first.") from None
-        return {"status": "starting"}
+        return {"status": status}
 
     @app.post("/cameras/{key}/stop")
     def stop(key: UUID) -> dict:
@@ -141,15 +166,17 @@ def create_app(config: Settings | None = None) -> FastAPI:
         return {"status": "offline"}
 
     @app.get("/cameras/{key}/mjpeg")
-    def mjpeg(key: UUID) -> StreamingResponse:
-        camera = cameras.current
-        if camera is None or camera.key != key:
+    def mjpeg(key: UUID, tile: bool = False) -> StreamingResponse:
+        camera = cameras.get(key)
+        if camera is None or camera.metrics.status == "waiting":
             raise HTTPException(404, "Camera offline.")
 
         async def frames() -> AsyncIterator[bytes]:
-            sequence = -1
+            sequence = 0
             while not camera.stop.is_set():
-                sequence, image = await run_in_threadpool(camera.next_frame, sequence)
+                sequence, image = await run_in_threadpool(
+                    camera.next_frame, sequence, tile
+                )
                 if image:
                     yield (
                         b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + image + b"\r\n"

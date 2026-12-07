@@ -52,3 +52,13 @@ test("CSV preserves commas and quotes while neutralizing spreadsheet formulas", 
     assert.ok(output.includes('"Gate ""A"""'));
   }
 });
+
+test("location filters match a single supporting view and CSV keeps the primary camera", () => {
+  const event = {...row, views:[
+    {department_id:"d",department:"Studio",area_id:"a",area:"East",camera_id:"c",camera:row.camera,is_primary:true},
+    {department_id:"d",department:"Studio",area_id:"b",area:"West",camera_id:"side",camera:"Side",is_primary:false}
+  ]};
+  assert.deepEqual(filterEvents([event],{...allFilters,department:"d",area:"b",camera:"side"}),[event]);
+  assert.deepEqual(filterEvents([event],{...allFilters,department:"d",area:"a",camera:"side"}),[]);
+  assert.ok(exportCsv([event]).includes('"Studio","East","2","Gate ""A"""'));
+});

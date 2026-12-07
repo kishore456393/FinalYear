@@ -10,6 +10,7 @@ from cryptography.fernet import Fernet, InvalidToken
 
 from .config import Settings
 from .identity import Identity, TrackIdentities, match
+from .proof import Proof, clarity, intersection
 from .rules import Rules, Trigger
 from .vision import Faces, Frame, Track
 
@@ -34,6 +35,8 @@ def fetch_feed(config: Settings, org: UUID) -> dict:
             codec = Fernet(config.embedding_encryption_key.get_secret_value())
             try:
                 for item in templates:
+                    if item.get("employee_id") in data.get("departments", {}):
+                        item["department_id"] = data["departments"][item["employee_id"]]
                     item["embedding"] = struct.unpack(
                         "<512f", codec.decrypt(item.pop("ciphertext"))
                     )
@@ -172,6 +175,41 @@ class Session:
             if self.thresholds
             else []
         )
+        if hits:
+            height, width = frame.shape[:2]
+            visible = {
+                t.key: sum(p is not None for p in t.points) / max(1, len(t.points))
+                for t in tracks
+            }
+            for hit in hits:
+                track = hit.track
+                x, y, r, b = track.box
+                size = max(1, (r - x) * (b - y))
+
+                phone_size = max(
+                    (intersection(track.box, box) / size for box in phones or []),
+                    default=0,
+                )
+                occlusion = (
+                    sum(
+                        intersection(track.box, t.box)
+                        for t in tracks
+                        if t.key != track.key
+                    )
+                    / size
+                )
+                proof = Proof(
+                    keypoints=visible[track.key],
+                    body_size=min(1, size / (width * height)),
+                    hands=sum(p is not None for p in track.points[9:11]) / 2,
+                    phone_size=phone_size,
+                    phone_overlap=float(
+                        bool(self.rules.diagnostics[track.key]["phone_overlap"])
+                    ),
+                    unobstructed=max(0, 1 - occlusion),
+                    second_person=visible.get(hit.partner_id, 0),
+                )
+                hit.clarity_score = clarity(hit.activity, proof)
         return labels, hits
 
     def event(self, camera: UUID, hit: Trigger) -> dict:
@@ -183,6 +221,7 @@ class Session:
             "employee_id": identity.employee,
             "identity_confidence": identity.score if identity.employee else None,
             "activity": hit.activity,
+            "clarity_score": hit.clarity_score,
             "started_at": (fired - timedelta(seconds=hit.duration)).isoformat(),
             "ended_at": fired.isoformat(),
             "rule_fired_at": fired.isoformat(),

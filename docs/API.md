@@ -80,3 +80,18 @@ The `/health` and `/ready` probes use the status responses shown above, includin
 Enrollment accepts a bounded upload, checks consent, and hands it to an API background worker. The worker uses the shared `ml/face` module and checks consent again before saving. The public API returns enrollment status and never returns photos or embeddings.
 
 An authenticated internal inference endpoint supplies a versioned set of encrypted templates for active, consenting employees in the worker's assigned organization. It checks the worker's camera assignment. The response contains the encrypted templates and only the metadata needed to decrypt and match them. Inference decrypts and matches locally in memory. The internal endpoint is unavailable to browser users.
+
+## Multi-camera manager routes
+
+| Method and path | Behavior |
+|---|---|
+| GET /departments | Visible departments with nested areas |
+| POST /departments, PATCH or DELETE /departments/{id} | Create, rename or remove an empty department |
+| POST /departments/{id}/areas, PATCH or DELETE /areas/{id} | Manage rooms |
+| PATCH /cameras/{id}/area | Move a stopped camera to an accessible area |
+| POST /departments/{id}/start or /stop | Per-camera results for a department command |
+| GET or POST /departments/{id}/roster, DELETE /departments/{id}/roster/{shift} | List, add or remove shift hints |
+| POST /events/views/{id}/evidence-url | Issue a session-bound link to an available individual view |
+| GET /reports/coverage | Per-camera, per-recording-area durations and uncovered ranges; optional start/end timestamps with UTC offsets |
+
+Camera create/edit accepts mode, station_id and regions. Regions specify station_id, left, top, right and bottom in fractional image coordinates. GET /events includes ordered views with the primary first. Reports filter and export these views in the browser. GET/PATCH /settings includes shared_fps, minimum_camera_fps, active_camera_cap, fusion_window_seconds and retention_days. The maintenance poll applies the saved budget to the worker. Signed live grants also support tile=true on the media request.

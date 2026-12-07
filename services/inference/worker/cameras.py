@@ -7,6 +7,8 @@ import cv2
 
 from .config import Settings
 from .events import Publisher, Session
+from .observations import Observations, Sighting, resolve, station_at
+from .scheduler import FrameBudget, StreamDetector
 from .vision import Detector, Faces, Source, annotate, jpeg, open_source
 
 
@@ -32,7 +34,10 @@ class CameraWorker:
         config: Settings,
         faces: Faces,
         publisher: Publisher,
+        budget: FrameBudget | None = None,
     ) -> None:
+        self.observations: Observations | None = None
+        self.budget = budget
         self.key = key
         self.org = org
         self.source = source
@@ -43,18 +48,25 @@ class CameraWorker:
         self.refresh_templates = Event()
         self.changed = Condition()
         self.metrics = Metrics()
+        self.tile: bytes | None = None
+        self.tile_at = 0.0
+        self.tile_sequence = 0
+        self.frame_time = 0.0
         self.latest: bytes | None = None
         self.thread = Thread(target=self.run, daemon=True)
 
-    def next_frame(self, sequence: int) -> tuple[int, bytes | None]:
+    def next_frame(self, sequence: int, tile: bool = False) -> tuple[int, bytes | None]:
         with self.changed:
             self.changed.wait_for(
-                lambda: self.stop.is_set() or self.metrics.frames > sequence, timeout=2
+                lambda: (
+                    self.stop.is_set()
+                    or (self.tile_sequence if tile else self.metrics.frames) > sequence
+                ),
+                timeout=2,
             )
-            return (
-                self.metrics.frames,
-                self.latest if self.metrics.frames > sequence else None,
-            )
+            current = self.tile_sequence if tile else self.metrics.frames
+            image = self.tile if tile else self.latest
+            return current, image if current > sequence else None
 
     def run(self) -> None:
         delay = 1.0
@@ -68,10 +80,12 @@ class CameraWorker:
                 delay = 1.0
             except (OSError, ValueError, RuntimeError, ImportError, cv2.error):
                 self.metrics.status = "error"
-                self.latest = None
+                self.latest = self.tile = None
                 self.metrics.fps = 0
                 self.metrics.reconnects += 1
             finally:
+                if self.observations:
+                    self.observations.replace(self.key, [])
                 if cap is not None:
                     cap.release()
             self.stop.wait(delay)
@@ -84,7 +98,11 @@ class CameraWorker:
     def process(self, cap: cv2.VideoCapture) -> None:
         import torch
 
-        detector = Detector(self.config)
+        detector = (
+            StreamDetector(self.budget, self.key, self.stop)
+            if self.budget
+            else Detector(self.config)
+        )
         session = Session(self.config, self.org, self.faces)
         previous = 0.0
         file_fps = (
@@ -101,21 +119,27 @@ class CameraWorker:
                 if self.source.source_type == "file" and previous:
                     cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
                     # File rewind starts a new track session.
-                    detector.pose.predictor = None
-                    detector.next_phone_check = 0.0
+                    if isinstance(detector, StreamDetector):
+                        detector.reset()
+                    else:
+                        detector.pose.predictor = None
+                        detector.next_phone_check = 0.0
+                    if self.observations:
+                        self.observations.replace(self.key, [])
                     file_index = 0
                     next_sample = 0.0
                     session = Session(self.config, self.org, self.faces)
                     previous = 0.0
                     continue
                 raise ValueError("Stream interrupted.")
+            target_fps = self.budget.rate() if self.budget else self.config.target_fps
             timestamp = start
             if file_fps is not None:
                 timestamp = file_index / file_fps
                 file_index += 1
                 if timestamp + 1e-8 < next_sample:
                     continue
-                next_sample += 1 / self.config.target_fps
+                next_sample += 1 / target_fps
             tracks, phones = detector.detect(frame, timestamp)
             if self.refresh_templates.is_set():
                 self.refresh_templates.clear()
@@ -123,15 +147,98 @@ class CameraWorker:
             names, hits = session.analyze(
                 start, frame, tracks, phones, rule_time=timestamp
             )
-            output = jpeg(annotate(frame, tracks, names))
+            links = {}
+            department = getattr(self.source, "department_id", None)
+            if self.observations and department:
+                height, width = frame.shape[:2]
+                frame_sightings = []
+                for track in tracks:
+                    x, _, r, b = track.box
+                    station = station_at(
+                        self.source.station_id,
+                        self.source.regions,
+                        (x + r) / (2 * width),
+                        b / height,
+                    )
+                    direct = session.ids.tracks[track.key]
+                    expires = start + self.config.max_frame_gap
+                    if direct.employee:
+                        expires = min(
+                            expires,
+                            direct.last_confirmed
+                            + session.thresholds.get("face_unverified_seconds", 15),
+                        )
+                    frame_sightings.append(
+                        Sighting(
+                            self.org,
+                            department,
+                            self.key,
+                            track.key,
+                            station,
+                            direct.employee,
+                            direct.score,
+                            expires,
+                        )
+                    )
+                observations = self.observations.replace(self.key, frame_sightings)
+                eligible = {t["employee_id"]: t["name"] for t in session.templates}
+                for subject in frame_sightings:
+                    employee, score, review = resolve(
+                        subject, observations, start, set(eligible)
+                    )
+                    home = next(
+                        (
+                            t.get("department_id")
+                            for t in session.templates
+                            if t["employee_id"] == employee
+                        ),
+                        None,
+                    )
+                    if (
+                        home
+                        and department != self.org
+                        and str(home) not in (str(self.org), str(department))
+                    ):
+                        employee, score, review = None, 0, True
+                    links[subject.track] = {
+                        "station_id": subject.station,
+                        "employee_id": employee,
+                        "identity_confidence": score if employee else None,
+                        "needs_review": review,
+                    }
+                    if employee:
+                        names[subject.track] = eligible[employee]
+                    else:
+                        names.pop(subject.track, None)
+            annotated = annotate(frame, tracks, names)
+            output = jpeg(annotated)
+            tile = None
+            if start >= self.tile_at:
+                height, width = annotated.shape[:2]
+                tw = min(width, self.config.tile_width)
+                tile = jpeg(
+                    cv2.resize(
+                        annotated,
+                        (tw, max(1, round(height * tw / width))),
+                        interpolation=cv2.INTER_AREA,
+                    )
+                )
+                self.tile_at = start + 1 / self.config.tile_fps
             if hits:
                 # The manager can correct or withdraw a database identity later.
                 snapshot = jpeg(annotate(frame, tracks, None))
                 for hit in hits:
-                    self.publisher.offer(session.event(self.key, hit), snapshot)
+                    event = session.event(self.key, hit)
+                    if links:
+                        event.update(links[hit.track.key])
+                    self.publisher.offer(event, snapshot)
             elapsed = monotonic() - start
             with self.changed:
+                self.frame_time = monotonic()
                 self.latest = output
+                if tile is not None:
+                    self.tile = tile
+                    self.tile_sequence += 1
                 self.metrics.status = "online"
                 self.metrics.frames += 1
                 self.metrics.tracks = len(tracks)
@@ -149,7 +256,8 @@ class CameraWorker:
                 )
                 self.changed.notify_all()
             previous = start
-            self.stop.wait(max(0, 1 / self.config.target_fps - elapsed))
+            if self.budget is None:
+                self.stop.wait(max(0, 1 / target_fps - elapsed))
 
 
 class Cameras:
@@ -158,26 +266,86 @@ class Cameras:
         self.faces = faces
         self.publisher = publisher
         self.lock = Lock()
-        self.current: CameraWorker | None = None
+        self.observations = Observations()
+        self.budget = FrameBudget(config)
+        self.workers: dict[UUID, CameraWorker] = {}
+        self.active: set[UUID] = set()
 
-    def start(self, key: UUID, org: UUID, source: Source) -> None:
-        with self.lock:
-            if self.current is not None:
-                if self.current.key == key and not self.current.stop.is_set():
-                    return
-                raise ValueError("Stop the active camera first.")
-            worker = CameraWorker(
-                key, org, source, self.config, self.faces, self.publisher
-            )
-            self.current = worker
+    def _promote(self) -> None:
+        for key, worker in self.workers.items():
+            if len(self.active) >= self.config.active_camera_cap:
+                break
+            if key in self.active:
+                continue
+            self.budget.register(key)
+            self.active.add(key)
+            worker.metrics.status = "starting"
             worker.thread.start()
+
+    def configure(self, total: int, minimum: int, cap: int) -> None:
+        with self.lock:
+            self.config.target_fps = total
+            self.config.minimum_camera_fps = minimum
+            self.config.active_camera_cap = cap
+            for key in list(self.budget.order)[cap:]:
+                worker = self.workers[key]
+                worker.stop.set()
+                worker.thread.join(timeout=self.config.open_timeout_ms / 1000 + 10)
+                if worker.thread.is_alive():
+                    raise ValueError("Camera is still stopping.")
+                self.budget.unregister(key)
+                self.active.remove(key)
+                waiting = CameraWorker(
+                    key,
+                    worker.org,
+                    worker.source,
+                    self.config,
+                    self.faces,
+                    self.publisher,
+                    self.budget,
+                )
+                waiting.observations = self.observations
+                waiting.metrics.status = "waiting"
+                self.workers[key] = waiting
+            self._promote()
+
+    def snapshots(self) -> list[CameraWorker]:
+        with self.lock:
+            return list(self.workers.values())
+
+    def get(self, key: UUID) -> CameraWorker | None:
+        with self.lock:
+            return self.workers.get(key)
+
+    def start(self, key: UUID, org: UUID, source: Source) -> str:
+        with self.lock:
+            if key not in self.workers:
+                worker = CameraWorker(
+                    key,
+                    org,
+                    source,
+                    self.config,
+                    self.faces,
+                    self.publisher,
+                    self.budget,
+                )
+                worker.observations = self.observations
+                worker.metrics.status = "waiting"
+                self.workers[key] = worker
+                self._promote()
+            return self.workers[key].metrics.status
 
     def stop(self, key: UUID) -> None:
         with self.lock:
-            if self.current is None or key != self.current.key:
+            worker = self.workers.get(key)
+            if worker is None:
                 return
-            self.current.stop.set()
-            self.current.thread.join(timeout=self.config.open_timeout_ms / 1000 + 10)
-            if self.current.thread.is_alive():
-                raise ValueError("Camera is still stopping.")
-            self.current = None
+            worker.stop.set()
+            if key in self.active:
+                worker.thread.join(timeout=self.config.open_timeout_ms / 1000 + 10)
+                if worker.thread.is_alive():
+                    raise ValueError("Camera is still stopping.")
+                self.active.remove(key)
+                self.budget.unregister(key)
+            del self.workers[key]
+            self._promote()

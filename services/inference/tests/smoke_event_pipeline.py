@@ -1,16 +1,19 @@
 """Run against a fresh disposable database on the test-only loopback port."""
 
+import argparse
 import base64
 import os
 import re
 import subprocess
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from secrets import token_urlsafe
 
 import cv2
 import httpx
+import numpy as np
 import ultralytics
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -28,7 +31,64 @@ def wait_for(client: httpx.Client, path: str) -> None:
     raise RuntimeError("Timed out waiting for " + path)
 
 
+def stream_widths(client: httpx.Client, key: str, tile: bool) -> list[int]:
+    grant = client.post(f"/cameras/{key}/live-url")
+    grant.raise_for_status()
+    path = grant.json()["url"].removeprefix("/api")
+    widths = []
+    buffer = bytearray()
+    with client.stream("GET", path + ("&tile=true" if tile else "")) as response:
+        response.raise_for_status()
+        for data in response.iter_bytes():
+            buffer.extend(data)
+            while (end := buffer.find(bytes.fromhex("ffd9"))) >= 0:
+                start = buffer.find(bytes.fromhex("ffd8"))
+                if start < 0:
+                    raise ValueError("Missing JPEG header")
+                frame = cv2.imdecode(
+                    np.frombuffer(bytes(buffer[start : end + 2]), np.uint8),
+                    cv2.IMREAD_COLOR,
+                )
+                widths.append(frame.shape[1])
+                del buffer[: end + 2]
+                if len(widths) == 2:
+                    return widths
+    raise RuntimeError("Stream ended early")
+
+
+def check_grid(client: httpx.Client, sample: Path, key: str) -> None:
+    keys = [key]
+    for i in range(3):
+        response = client.post(
+            "/cameras",
+            json={"name": f"Fixture {i}", "source_type": "file", "source": str(sample)},
+        )
+        response.raise_for_status()
+        keys.append(response.json()["id"])
+    group = client.get("/departments").json()[0]["id"]
+    started = client.post(f"/departments/{group}/start")
+    started.raise_for_status()
+    if len(started.json()["cameras"]) != 4:
+        raise RuntimeError("Expected four camera controls")
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        tiles = [
+            executor.submit(stream_widths, client, camera, True) for camera in keys
+        ]
+        for tile in tiles:
+            assert tile.result(timeout=60) == [320, 320]
+    assert stream_widths(client, key, False) == [480, 480]
+    client.post(f"/departments/{group}/stop").raise_for_status()
+    print(
+        "Four signed tiles updated twice at 320 pixels; focused stream delivered 480 pixels.",
+        flush=True,
+    )
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--grid", action="store_true")
+    parser.add_argument("--synthetic-grid", action="store_true")
+    args = parser.parse_args()
     api_dir = ROOT / "services/api"
     inf_dir = ROOT / "services/inference"
     database = os.environ.get("DEMO_TEST_DATABASE", "fixture")
@@ -59,7 +119,13 @@ def main() -> None:
         subprocess.run(
             [py, "-m", "alembic", "upgrade", "head"], env=env, cwd=api_dir, check=True
         )
-        frame = cv2.imread(str(Path(ultralytics.__file__).parent / "assets/bus.jpg"))
+        if args.synthetic_grid:
+            frame = np.zeros((640, 480, 3), dtype=np.uint8)
+            cv2.rectangle(frame, (80, 120), (220, 340), (40, 160, 90), -1)
+        else:
+            frame = cv2.imread(
+                str(Path(ultralytics.__file__).parent / "assets/bus.jpg")
+            )
         sample = Path(temp) / "scene.avi"
         writer = cv2.VideoWriter(
             str(sample), cv2.VideoWriter_fourcc(*"MJPG"), 10, (480, 640)
@@ -131,6 +197,26 @@ def main() -> None:
                 )
                 created.raise_for_status()
                 key = created.json()["id"]
+                if args.synthetic_grid:
+                    check_grid(browser, sample, key)
+                    deadline = time.monotonic() + 45
+                    while time.monotonic() < deadline:
+                        coverage = browser.get("/reports/coverage")
+                        coverage.raise_for_status()
+                        if len(coverage.json()) == 4 and all(
+                            r["gaps"] for r in coverage.json()
+                        ):
+                            print(
+                                "Four stopped cameras produced four coverage gaps.",
+                                flush=True,
+                            )
+                            break
+                        time.sleep(1)
+                    else:
+                        raise RuntimeError(
+                            "Stopped cameras did not produce coverage gaps."
+                        )
+                    return
                 browser.post(f"/cameras/{key}/start").raise_for_status()
                 deadline = time.monotonic() + 120
                 while time.monotonic() < deadline:
@@ -184,6 +270,8 @@ def main() -> None:
                     flush=True,
                 )
                 browser.post(f"/cameras/{key}/stop").raise_for_status()
+                if args.grid:
+                    check_grid(browser, sample, key)
         finally:
             for process in reversed(processes):
                 process.terminate()

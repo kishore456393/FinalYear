@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.deps import require_role
 from app.models import AuditLog
+from app.repositories.scope import load_scope
 from app.services.auth import ManagerIdentity
 
 manager_guard = require_role("manager")
@@ -21,6 +22,14 @@ async def database(request: Request) -> AsyncIterator[AsyncSession]:
 
 
 Database = Annotated[AsyncSession, Depends(database, scope="function")]
+
+
+async def manager_database(db: Database, manager: Manager) -> AsyncSession:
+    await load_scope(db, manager.org_id, manager.id)
+    return db
+
+
+ManagerDatabase = Annotated[AsyncSession, Depends(manager_database)]
 
 
 def configuration(request: Request) -> Settings:

@@ -9,6 +9,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(hide_input_in_errors=True, env_ignore_empty=True)
 
+    coverage_poll_seconds: float = Field(default=5, ge=1, le=300)
+    retention_job_seconds: float = Field(default=86400, ge=60)
     app_env: str = "development"
     cookie_secure: bool = True
     database_url: SecretStr

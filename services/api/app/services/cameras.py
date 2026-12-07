@@ -7,14 +7,17 @@ import httpx
 from cryptography.fernet import InvalidToken
 from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.workspace import audit, cipher
-from app.models import Camera
+from app.models import Area, Camera
 from app.repositories.cameras import cameras, get_camera
 from app.schemas.cameras import CameraInput, CameraView
+from app.schemas.departments import DepartmentCameraStatus, DepartmentStatus
 from app.services.auth import ManagerIdentity
+from app.services.departments import area, department
 from app.services.inference_client import call_worker, worker_headers
 
 
@@ -22,6 +25,10 @@ def view(row: Camera, metrics: dict | None = None) -> CameraView:
     stats = metrics or {}
     return CameraView(
         id=row.id,
+        area_id=row.area_id,
+        regions=row.regions,
+        mode=row.mode,
+        station_id=row.station_id,
         name=row.name,
         source_label=row.source_label,
         source_type=row.source_type,
@@ -64,11 +71,22 @@ async def save(
     data: CameraInput,
     key: UUID | None = None,
 ) -> CameraView:
+    target = (
+        await area(db, m.org_id, data.area_id or m.org_id)
+        if data.area_id or key is None
+        else None
+    )
     row = (
         await get_camera(db, m.org_id, key, True)
         if key
-        else Camera(id=uuid4(), org_id=m.org_id, last_status="offline")
+        else Camera(
+            id=uuid4(), org_id=m.org_id, area_id=m.org_id, last_status="offline"
+        )
     )
+    if target is not None and target.id != row.area_id and row.last_status != "offline":
+        raise HTTPException(409, "Stop the camera before moving it.")
+    if target is not None:
+        row.area_id = target.id
     if data.source:
         if key and row.last_status != "offline":
             await control(db, m, c, key, "stop")
@@ -79,6 +97,34 @@ async def save(
         row.source_label = data.label()
     elif not key or row.source_type != data.source_type:
         raise HTTPException(422, "Enter the private source.")
+    if (
+        key
+        and row.last_status != "offline"
+        and (
+            (
+                "regions" in data.model_fields_set
+                and row.regions != [r.model_dump(mode="json") for r in data.regions]
+            )
+            or ("mode" in data.model_fields_set and row.mode != data.mode)
+            or (
+                "station_id" in data.model_fields_set
+                and row.station_id != data.station_id
+            )
+        )
+    ):
+        raise HTTPException(409, "Stop the camera before changing station assignments.")
+    if "regions" in data.model_fields_set:
+        row.regions = [r.model_dump(mode="json") for r in data.regions]
+    if "mode" in data.model_fields_set:
+        row.mode = data.mode
+        if row.mode == "single":
+            row.regions = []
+        if row.mode == "several":
+            row.station_id = None
+    if "station_id" in data.model_fields_set:
+        if row.mode == "several" and data.station_id:
+            raise HTTPException(422, "Assign stations using regions.")
+        row.station_id = data.station_id
     row.name = data.name
     db.add(row)
     audit(db, m, "camera.save", row.id)
@@ -91,7 +137,13 @@ async def control(
 ) -> CameraView:
     row = await get_camera(db, m.org_id, key, True)
     payload = (
-        {**private_source(row, c), "org_id": str(m.org_id)}
+        {
+            **private_source(row, c),
+            "org_id": str(m.org_id),
+            "department_id": str((await area(db, m.org_id, row.area_id)).department_id),
+            "station_id": str(row.station_id) if row.station_id else None,
+            "regions": row.regions,
+        }
         if action == "start"
         else None
     )
@@ -101,12 +153,19 @@ async def control(
     return view(row, {"status": row.last_status})
 
 
-async def live(c: Settings, key: UUID, expires: int) -> StreamingResponse:
+async def live(
+    c: Settings, key: UUID, expires: int, tile: bool = False
+) -> StreamingResponse:
     headers = worker_headers(c)
     client = httpx.AsyncClient(base_url=c.inference_url, timeout=10, trust_env=False)
     try:
         response = await client.send(
-            client.build_request("GET", f"/cameras/{key}/mjpeg", headers=headers),
+            client.build_request(
+                "GET",
+                f"/cameras/{key}/mjpeg",
+                params={"tile": str(tile).lower()},
+                headers=headers,
+            ),
             stream=True,
         )
         response.raise_for_status()
@@ -130,3 +189,31 @@ async def live(c: Settings, key: UUID, expires: int) -> StreamingResponse:
         media_type="multipart/x-mixed-replace; boundary=frame",
         headers={"Cache-Control": "private, no-store"},
     )
+
+
+async def control_department(
+    db: AsyncSession, m: ManagerIdentity, c: Settings, key: UUID, action: str
+) -> DepartmentStatus:
+    await department(db, m.org_id, key)
+    ids = await db.scalars(
+        select(Camera.id)
+        .join(Area, (Area.org_id == Camera.org_id) & (Area.id == Camera.area_id))
+        .where(
+            Camera.org_id == m.org_id,
+            Area.department_id == key,
+            Camera.is_active.is_(True),
+        )
+        .order_by(Camera.id)
+    )
+    results = []
+    for camera_id in ids:
+        try:
+            camera = await control(db, m, c, camera_id, action)
+            status = camera.status
+        except HTTPException as error:
+            if error.status_code not in (409, 503):
+                raise
+            status = "error"
+        results.append(DepartmentCameraStatus(camera_id=camera_id, status=status))
+    audit(db, m, "department." + action, key)
+    return DepartmentStatus(department_id=key, cameras=results)
