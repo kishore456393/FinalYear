@@ -1,10 +1,11 @@
+from datetime import UTC, datetime, timedelta
 from hmac import compare_digest
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import FileResponse
-from pydantic import ValidationError
+from pydantic import AwareDatetime, ValidationError
 from starlette.datastructures import UploadFile
 
 from app.core.workspace import Config, Database, Manager, ManagerDatabase, audit
@@ -14,6 +15,7 @@ from app.repositories.scope import require_site
 from app.repositories.setup import saved_org_id
 from app.schemas.cameras import MediaGrant
 from app.schemas.events import EventInput, EventView, Review, TemplateFeed, Thresholds
+from app.services.coverage import Coverage, coverage
 from app.services.events import ingest, remove_event, review, seed, template_feed
 from app.services.media import issue, verify
 
@@ -150,3 +152,18 @@ async def supporting_snapshot(
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
+@router.get("/reports/coverage")
+async def coverage_report(
+    db: ManagerDatabase,
+    m: Manager,
+    start: AwareDatetime | None = None,
+    end: AwareDatetime | None = None,
+) -> list[Coverage]:
+    until = min(end or datetime.now(UTC), datetime.now(UTC))
+    since = start or until - timedelta(days=1)
+    if until <= since:
+        raise HTTPException(422, "Invalid reporting interval.")
+    audit(db, m, "coverage.read")
+    return await coverage(db, m.org_id, since, until)

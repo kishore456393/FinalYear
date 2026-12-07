@@ -12,7 +12,7 @@ export const activities: Record<string, string> = {
   extended_interaction: "Extended interaction",
 };
 export type ActivityEvent = {
-  views?: {view_id:string;camera:string;is_primary:boolean;available:boolean}[];
+  views?: {department_id:string;department:string;area_id:string;area:string;camera_id:string;view_id:string;camera:string;is_primary:boolean;available:boolean}[];
   event_id: string;
   camera_id: string;
   camera: string;

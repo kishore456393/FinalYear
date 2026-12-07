@@ -14,6 +14,10 @@ class Thresholds(BaseModel):
     resting_seconds: float = Field(default=30, ge=1, le=3600)
     phone_seconds: float = Field(default=3, ge=3, le=120)
     interaction_seconds: float = Field(default=90, ge=1, le=3600)
+    shared_fps: int = Field(default=10, ge=1, le=15)
+    minimum_camera_fps: int = Field(default=2, ge=1, le=15)
+    active_camera_cap: int = Field(default=6, ge=1, le=64)
+    retention_days: int = Field(default=30, ge=1, le=3650)
     fusion_window_seconds: float = Field(default=5, ge=0, le=60)
     motion_ratio: float = Field(default=0.045, ge=0.005, le=0.5)
     interaction_distance: float = Field(default=1.1, ge=0.1, le=4)
@@ -67,6 +71,10 @@ class EventInput(BaseModel):
 
 
 class EvidenceView(BaseModel):
+    area_id: UUID
+    area: str
+    department_id: UUID
+    department: str
     view_id: UUID
     camera_id: UUID
     camera: str

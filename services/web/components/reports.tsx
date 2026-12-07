@@ -1,4 +1,6 @@
 "use client";
+import { CoveragePanel } from "./coverage";
+import { useDepartments } from "./departments";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -136,6 +138,7 @@ function rollup(rows: ActivityEvent[]) {
   );
 }
 export function Reports() {
+  const groups=useDepartments();
   const query = useEvents();
   const [f, setFilters] = useState<Filters>(allFilters);
   const [selected, select] = useState("");
@@ -196,6 +199,8 @@ export function Reports() {
             onChange={(e) => change("to", e.target.value)}
           />
         </label>
+        <Options label="Department" value={f.department} set={v=>setFilters({...f,department:v,area:"",camera:""})} choices={(groups.data??[]).map(g=>[g.id,g.name])}/>
+        <Options label="Area" value={f.area} set={v=>setFilters({...f,area:v,camera:""})} choices={(groups.data??[]).filter(g=>!f.department||g.id===f.department).flatMap(g=>g.areas.map(a=>[a.id,a.name] as [string,string]))}/>
         <Options
           label="Employee"
           value={f.employee}
@@ -208,7 +213,7 @@ export function Reports() {
           label="Camera"
           value={f.camera}
           set={(v) => change("camera", v)}
-          choices={Array.from(new Map(all.map((e) => [e.camera_id, e.camera])))}
+          choices={Array.from(new Map(all.flatMap(e=>e.views?.map(v=>[v.camera_id,v.camera] as [string,string]) ?? [[e.camera_id,e.camera] as [string,string]])))}
         />
         <Options
           label="Activity"
@@ -235,6 +240,7 @@ export function Reports() {
       {f.from && f.to && f.from > f.to && (
         <Notice error>The end date must follow the start date.</Notice>
       )}
+      <CoveragePanel department={f.department} area={f.area} camera={f.camera} from={f.from} to={f.to}/>
       <div className="workspace-grid">
         <Chart
           title="Alerts by activity"

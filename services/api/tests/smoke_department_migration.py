@@ -141,6 +141,9 @@ def main() -> None:
             migrate("upgrade", "0013")
             migrate("downgrade", "0012")
             migrate("upgrade", "0013")
+            migrate("upgrade", "0014")
+            migrate("downgrade", "0013")
+            migrate("upgrade", "0014")
         finally:
             compose("down")
         print("Upgrade, legacy backfill, downgrade and re-upgrade passed.")

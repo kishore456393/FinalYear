@@ -51,6 +51,7 @@ class CameraWorker:
         self.tile: bytes | None = None
         self.tile_at = 0.0
         self.tile_sequence = 0
+        self.frame_time = 0.0
         self.latest: bytes | None = None
         self.thread = Thread(target=self.run, daemon=True)
 
@@ -233,6 +234,7 @@ class CameraWorker:
                     self.publisher.offer(event, snapshot)
             elapsed = monotonic() - start
             with self.changed:
+                self.frame_time = monotonic()
                 self.latest = output
                 if tile is not None:
                     self.tile = tile
@@ -279,6 +281,33 @@ class Cameras:
             self.active.add(key)
             worker.metrics.status = "starting"
             worker.thread.start()
+
+    def configure(self, total: int, minimum: int, cap: int) -> None:
+        with self.lock:
+            self.config.target_fps = total
+            self.config.minimum_camera_fps = minimum
+            self.config.active_camera_cap = cap
+            for key in list(self.budget.order)[cap:]:
+                worker = self.workers[key]
+                worker.stop.set()
+                worker.thread.join(timeout=self.config.open_timeout_ms / 1000 + 10)
+                if worker.thread.is_alive():
+                    raise ValueError("Camera is still stopping.")
+                self.budget.unregister(key)
+                self.active.remove(key)
+                waiting = CameraWorker(
+                    key,
+                    worker.org,
+                    worker.source,
+                    self.config,
+                    self.faces,
+                    self.publisher,
+                    self.budget,
+                )
+                waiting.observations = self.observations
+                waiting.metrics.status = "waiting"
+                self.workers[key] = waiting
+            self._promote()
 
     def snapshots(self) -> list[CameraWorker]:
         with self.lock:

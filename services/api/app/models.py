@@ -338,3 +338,28 @@ class ShiftAssignment(Base):
     employee_id: Mapped[UUID]
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class CoveragePeriod(Base):
+    __tablename__ = "coverage_periods"
+    __table_args__ = (
+        ForeignKeyConstraint(["org_id", "camera_id"], ["cameras.org_id", "cameras.id"]),
+        ForeignKeyConstraint(["org_id", "area_id"], ["areas.org_id", "areas.id"]),
+        CheckConstraint("ends_at>=starts_at"),
+    )
+    org_id: Mapped[UUID] = mapped_column(primary_key=True)
+    camera_id: Mapped[UUID] = mapped_column(primary_key=True)
+    starts_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), primary_key=True
+    )
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    area_id: Mapped[UUID]
+    live: Mapped[bool]
+
+
+class RetentionRun(Base):
+    __tablename__ = "retention_runs"
+    org_id: Mapped[UUID] = mapped_column(ForeignKey("orgs.id"), primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    removed: Mapped[int]
+    failed: Mapped[int]

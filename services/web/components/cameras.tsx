@@ -2,6 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Camera as CameraIcon, Plus, Radio } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
+import { CoveragePanel } from "./coverage";
 import { Departments, useDepartments } from "./departments";
 import { api, request } from "../lib/api";
 import { Badge, Empty, Modal, Notice, Skeleton } from "./workspace-ui";
@@ -419,6 +420,7 @@ export function Live() {
         </div>}
       </section>;
     })}
+    <CoveragePanel live/>
     {focus && <Modal title={focused?.name || "Camera"} close={()=>setFocus("")}>
       {focused?.status==="online" ? <Feed camera={focused} debug/> : <Empty>Camera offline.</Empty>}
     </Modal>}

@@ -3,13 +3,14 @@ from contextlib import asynccontextmanager
 from dataclasses import asdict
 from hmac import compare_digest
 from os import environ
+from time import monotonic
 from uuid import UUID
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import Field
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from .cameras import Cameras
@@ -17,6 +18,12 @@ from .config import ROOT, Settings
 from .events import Publisher, fetch_feed
 from .identity import match
 from .vision import Faces, Source, decode_image, jpeg, open_source
+
+
+class Budget(BaseModel):
+    shared_fps: int = Field(ge=1, le=15)
+    minimum_camera_fps: int = Field(ge=1, le=15)
+    active_camera_cap: int = Field(ge=1, le=64)
 
 
 class Start(Source):
@@ -69,11 +76,20 @@ def create_app(config: Settings | None = None) -> FastAPI:
     def health() -> dict:
         return {"status": "ok"}
 
+    @app.post("/budget", status_code=204)
+    def configure_budget(data: Budget) -> None:
+        cameras.configure(
+            data.shared_fps, data.minimum_camera_fps, data.active_camera_cap
+        )
+
     @app.get("/metrics")
     def metrics() -> dict:
         return {
             "cameras": {
-                str(camera.key): asdict(camera.metrics)
+                str(camera.key): {
+                    **asdict(camera.metrics),
+                    "frame_age_seconds": monotonic() - camera.frame_time,
+                }
                 for camera in cameras.snapshots()
             }
         }

@@ -5,7 +5,7 @@ from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import ActivityEvent as Event
-from app.models import Camera, Employee, EventCameraView, RuleSettings
+from app.models import Area, Camera, Department, Employee, EventCameraView, RuleSettings
 from app.repositories.scope import visible_areas
 from app.schemas.events import EventView, EvidenceView, Thresholds
 
@@ -55,7 +55,12 @@ async def listing(
     records = rows.all()
     views: dict[UUID, list[EvidenceView]] = {}
     view_query = (
-        select(EventCameraView, Camera.name)
+        select(EventCameraView, Camera.name, Area, Department)
+        .join(Area, (Area.org_id == org) & (Area.id == EventCameraView.area_id))
+        .join(
+            Department,
+            (Department.org_id == org) & (Department.id == Area.department_id),
+        )
         .join(
             Camera,
             (Camera.org_id == EventCameraView.org_id)
@@ -68,10 +73,14 @@ async def listing(
         )
         .order_by(EventCameraView.is_primary.desc(), EventCameraView.view_id)
     )
-    for item, name in await db.execute(view_query):
+    for item, name, room, dept in await db.execute(view_query):
         views.setdefault(item.event_id, []).append(
             EvidenceView(
                 view_id=item.view_id,
+                area_id=room.id,
+                area=room.name,
+                department_id=dept.id,
+                department=dept.name,
                 camera_id=item.camera_id,
                 camera=name,
                 clarity_score=item.clarity_score,

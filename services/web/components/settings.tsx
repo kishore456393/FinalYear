@@ -7,6 +7,11 @@ import { Modal, Notice, Panel, Skeleton } from "./workspace-ui";
 
 type Values = Record<string, number>;
 const examples: Record<string, string> = {
+  shared_fps:"Frames processed each second across active cameras. For example, 10 gives four cameras 2.5 FPS each.",
+  minimum_camera_fps:"Minimum target for each active camera. For example, six cameras at 2 FPS target 12 FPS total.",
+  active_camera_cap:"Maximum cameras processed together. For example, with a cap of 6, camera 7 waits.",
+  retention_days:"Days to keep supporting snapshots. For example, 30 keeps supporting images for one month.",
+  fusion_window_seconds:"Maximum start-time difference when combining views. For example, 5 joins matching events within five seconds.",
   inactivity_seconds: "How long someone must stay still. For example, 60 requires a full minute.",
   resting_seconds: "How long someone must stay still with a resting posture. For example, 30 requires half a minute.",
   phone_seconds: "How long phone evidence must persist. For example, 3 requires three seconds.",
@@ -29,6 +34,9 @@ type Field = [
 ];
 const groups: { title: string; fields: Field[] }[] = [
   {
+    title:"Camera processing and evidence",
+    fields:[["shared_fps","Shared FPS budget",1,15,1],["minimum_camera_fps","Minimum FPS per camera",1,15,1],["active_camera_cap","Active camera cap",1,64,1],["fusion_window_seconds","Fusion window (seconds)",0,60,1],["retention_days","Supporting snapshot retention (days)",1,3650,1]]
+  },{
     title: "Activity windows",
     fields: [
       ["inactivity_seconds", "Inactivity (seconds)", 1, 3600, 1],
