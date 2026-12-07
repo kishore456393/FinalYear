@@ -26,6 +26,7 @@ def view(row: Camera, metrics: dict | None = None) -> CameraView:
     return CameraView(
         id=row.id,
         area_id=row.area_id,
+        regions=row.regions,
         mode=row.mode,
         station_id=row.station_id,
         name=row.name,
@@ -96,8 +97,28 @@ async def save(
         row.source_label = data.label()
     elif not key or row.source_type != data.source_type:
         raise HTTPException(422, "Enter the private source.")
+    if (
+        key
+        and row.last_status != "offline"
+        and (
+            (
+                "regions" in data.model_fields_set
+                and row.regions != [r.model_dump(mode="json") for r in data.regions]
+            )
+            or ("mode" in data.model_fields_set and row.mode != data.mode)
+            or (
+                "station_id" in data.model_fields_set
+                and row.station_id != data.station_id
+            )
+        )
+    ):
+        raise HTTPException(409, "Stop the camera before changing station assignments.")
+    if "regions" in data.model_fields_set:
+        row.regions = [r.model_dump(mode="json") for r in data.regions]
     if "mode" in data.model_fields_set:
         row.mode = data.mode
+        if row.mode == "single":
+            row.regions = []
         if row.mode == "several":
             row.station_id = None
     if "station_id" in data.model_fields_set:
@@ -116,7 +137,13 @@ async def control(
 ) -> CameraView:
     row = await get_camera(db, m.org_id, key, True)
     payload = (
-        {**private_source(row, c), "org_id": str(m.org_id)}
+        {
+            **private_source(row, c),
+            "org_id": str(m.org_id),
+            "department_id": str((await area(db, m.org_id, row.area_id)).department_id),
+            "station_id": str(row.station_id) if row.station_id else None,
+            "regions": row.regions,
+        }
         if action == "start"
         else None
     )

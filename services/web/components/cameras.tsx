@@ -6,7 +6,9 @@ import { Departments, useDepartments } from "./departments";
 import { api, request } from "../lib/api";
 import { Badge, Empty, Modal, Notice, Skeleton } from "./workspace-ui";
 
+type Region={station_id:string;left:number;top:number;right:number;bottom:number};
 export type Camera = {
+  regions:Region[];
   area_id: string;
   mode: 'single' | 'several';
   station_id: string | null;
@@ -43,6 +45,7 @@ function CameraEditor({
   const locations = useDepartments();
   const [area, setArea] = useState(camera?.area_id ?? "");
   const [mode,setMode]=useState(camera?.mode ?? "single");
+  const [regions,setRegions]=useState<Region[]>(camera?.regions ?? []);
   const [station,setStation]=useState(camera?.station_id ?? "");
   const [source, setSource] = useState("");
   const [image, setImage] = useState("");
@@ -58,6 +61,7 @@ function CameraEditor({
     name: name || "Source test",
     source_type: type,
     source: source || null,
+    regions:mode==="several"?regions:[],
     mode, station_id: mode==="single" ? station || null : null,
     area_id: area || locations.data?.find(d => d.is_default)?.id || locations.data?.[0]?.areas[0]?.id,
   };
@@ -116,6 +120,14 @@ function CameraEditor({
         <label className="field">
           Workstations in view<select value={mode} onChange={e=>setMode(e.target.value as Camera["mode"])}><option value="single">One workstation</option><option value="several">Several workstations</option></select>
         </label>
+        {mode==="several" && <fieldset className="stack"><legend>Workstation rectangles</legend><p>Enter edges as fractions of the camera image. The bottom centre of a person?s box selects the station.</p>
+          <svg viewBox="0 0 100 100" aria-label="Station region preview" role="img" style={{width:"100%",height:180,background:"var(--canvas)"}} preserveAspectRatio="none">
+            {image && <image href={image} width="100" height="100" preserveAspectRatio="none"/>}
+            {regions.map((r,i)=><rect key={i} x={100*r.left} y={100*r.top} width={100*Math.max(0,r.right-r.left)} height={100*Math.max(0,r.bottom-r.top)} stroke="currentColor" strokeWidth=".5" fill="rgba(60,160,110,.25)"/>)}</svg>
+          {regions.map((r,i)=><fieldset className="stack" key={i}><legend>Region {i+1}</legend><label>Station ID<input required value={r.station_id} onChange={e=>setRegions(regions.map((v,j)=>j===i?{...v,station_id:e.target.value}:v))}/></label>
+            {(["left","top","right","bottom"] as const).map(k=><label key={k}>{k}<input type="number" min="0" max="1" step="0.01" required value={r[k]} onChange={e=>setRegions(regions.map((v,j)=>j===i?{...v,[k]:Number(e.target.value)}:v))}/></label>)}
+            <button type="button" onClick={()=>setRegions(regions.filter((_,j)=>i!==j))}>Remove region</button></fieldset>)}
+          <button type="button" className="action quiet" onClick={()=>setRegions([...regions,{station_id:crypto.randomUUID(),left:.1,top:.1,right:.9,bottom:.9}])}>Add region</button></fieldset>}
         {mode==="single" && <label className="field">Station ID (optional)<input value={station} onChange={e=>setStation(e.target.value)} placeholder="Shared workstation UUID"/><button type="button" className="action quiet" onClick={()=>setStation(crypto.randomUUID())}>Generate station ID</button></label>}
         <label className="field">
           Source type

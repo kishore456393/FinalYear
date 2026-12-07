@@ -11,7 +11,9 @@ from app.schemas.departments import (
     LocationName,
     MoveCamera,
 )
+from app.schemas.shifts import ShiftInput, ShiftView
 from app.services import departments as service
+from app.services import shifts
 from app.services.cameras import control_department
 
 router = APIRouter()
@@ -61,6 +63,23 @@ async def delete_area(key: UUID, db: ManagerDatabase, m: Manager) -> None:
 @router.patch("/cameras/{key}/area", status_code=204)
 async def move(key: UUID, data: MoveCamera, db: ManagerDatabase, m: Manager) -> None:
     await service.move(db, m, key, data.area_id)
+
+
+@router.get("/departments/{key}/roster")
+async def roster(key: UUID, db: ManagerDatabase, m: Manager) -> list[ShiftView]:
+    return await shifts.listing(db, m, key)
+
+
+@router.post("/departments/{key}/roster", status_code=201)
+async def assign(
+    key: UUID, data: ShiftInput, db: ManagerDatabase, m: Manager
+) -> ShiftView:
+    return await shifts.save(db, m, key, data)
+
+
+@router.delete("/departments/{key}/roster/{shift}", status_code=204)
+async def unassign(key: UUID, shift: UUID, db: ManagerDatabase, m: Manager) -> None:
+    await shifts.remove(db, m, key, shift)
 
 
 @router.post("/departments/{key}/{action}")

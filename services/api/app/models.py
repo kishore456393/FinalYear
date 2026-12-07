@@ -105,6 +105,7 @@ class DepartmentAccessChange(Base):
 
 class Camera(Base):
     __tablename__ = "cameras"
+    regions: Mapped[list[dict]] = mapped_column(JSON, server_default="[]")
     mode: Mapped[str] = mapped_column(Text, server_default="single")
     station_id: Mapped[UUID | None]
     __table_args__ = (
@@ -314,3 +315,26 @@ class EventCameraView(Base):
     clarity_score: Mapped[float]
     is_primary: Mapped[bool]
     captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ShiftAssignment(Base):
+    __tablename__ = "shift_assignments"
+    __table_args__ = (
+        CheckConstraint("ends_at>starts_at"),
+        ForeignKeyConstraint(
+            ["org_id", "employee_id"],
+            ["employees.org_id", "employees.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["org_id", "department_id"], ["departments.org_id", "departments.id"]
+        ),
+        UniqueConstraint("org_id", "department_id", "station_id", "starts_at"),
+    )
+    org_id: Mapped[UUID] = mapped_column(primary_key=True)
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    department_id: Mapped[UUID]
+    station_id: Mapped[UUID]
+    employee_id: Mapped[UUID]
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

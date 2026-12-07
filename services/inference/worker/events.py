@@ -35,6 +35,8 @@ def fetch_feed(config: Settings, org: UUID) -> dict:
             codec = Fernet(config.embedding_encryption_key.get_secret_value())
             try:
                 for item in templates:
+                    if item.get("employee_id") in data.get("departments", {}):
+                        item["department_id"] = data["departments"][item["employee_id"]]
                     item["embedding"] = struct.unpack(
                         "<512f", codec.decrypt(item.pop("ciphertext"))
                     )

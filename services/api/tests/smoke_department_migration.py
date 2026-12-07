@@ -138,6 +138,9 @@ def main() -> None:
                 raise RuntimeError("Incorrect legacy camera default")
             migrate("downgrade", "0011")
             migrate("upgrade", "0012")
+            migrate("upgrade", "0013")
+            migrate("downgrade", "0012")
+            migrate("upgrade", "0013")
         finally:
             compose("down")
         print("Upgrade, legacy backfill, downgrade and re-upgrade passed.")

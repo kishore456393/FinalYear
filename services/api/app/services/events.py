@@ -38,7 +38,7 @@ from app.services.employees import eligible
 
 async def template_feed(db: AsyncSession, org: UUID) -> TemplateFeed:
     stmt = (
-        select(FaceEmbedding, Employee.name)
+        select(FaceEmbedding, Employee.name, Employee.department_id)
         .join(
             Employee,
             (Employee.org_id == FaceEmbedding.org_id)
@@ -57,16 +57,20 @@ async def template_feed(db: AsyncSession, org: UUID) -> TemplateFeed:
         )
         .order_by(FaceEmbedding.employee_id, FaceEmbedding.pose)
     )
+    records = (await db.execute(stmt)).all()
     templates = [
         EncryptedTemplate(
             employee_id=face.employee_id,
             name=name,
             ciphertext=face.ciphertext.decode("ascii"),
         )
-        for face, name in await db.execute(stmt)
+        for face, name, _ in records
     ]
     return TemplateFeed(
-        org_id=org, templates=templates, thresholds=await thresholds(db, org)
+        org_id=org,
+        departments={face.employee_id: dep for face, _, dep in records},
+        templates=templates,
+        thresholds=await thresholds(db, org),
     )
 
 
@@ -104,10 +108,18 @@ async def ingest(
         if existing.camera_id != camera.id:
             raise HTTPException(409, "Event identifier conflict.")
         return existing.event_id
+    room = await db.get(Area, (org, camera.area_id))
+    review_needed = data.needs_review
     employee_id = data.employee_id
     if employee_id:
         try:
-            await eligible(db, org, employee_id, lock=True)
+            employee = await eligible(db, org, employee_id, lock=True)
+            if room.department_id != org and employee.department_id not in (
+                org,
+                room.department_id,
+            ):
+                employee_id = None
+                review_needed = True
         except HTTPException as error:
             if error.status_code == 404:
                 raise
@@ -115,11 +127,18 @@ async def ingest(
                 raise
             employee_id = None
     key = f"{org}/{data.event_id}." + ("png" if synthetic else "jpg")
-    room = await db.get(Area, (org, camera.area_id))
     window = (await thresholds(db, org)).fusion_window_seconds
-    station = camera.station_id if camera.mode == "single" else None
+    station = (
+        camera.station_id
+        if camera.mode == "single"
+        else (
+            data.station_id
+            if any(r["station_id"] == str(data.station_id) for r in camera.regions)
+            else None
+        )
+    )
     row = None
-    if window and (employee_id or station):
+    if window and not review_needed and (employee_id or station):
         delta = timedelta(seconds=window)
         other_view = (
             select(EventCameraView.view_id)
@@ -177,6 +196,7 @@ async def ingest(
                     "identity_confidence",
                     "station_id",
                     "clarity_score",
+                    "needs_review",
                 }
             ),
             employee_id=employee_id,
@@ -186,7 +206,8 @@ async def ingest(
             snapshot_key=key,
             synthetic=synthetic,
             severity="needs_review"
-            if data.activity == "extended_interaction"
+            if review_needed
+            or data.activity == "extended_interaction"
             or (camera.mode == "several" and not employee_id and not station)
             else "alert",
         )

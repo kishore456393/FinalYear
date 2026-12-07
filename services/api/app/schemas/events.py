@@ -38,12 +38,14 @@ class EncryptedTemplate(BaseModel):
 
 
 class TemplateFeed(BaseModel):
+    departments: dict[UUID, UUID] = Field(default_factory=dict)
     org_id: UUID
     templates: list[EncryptedTemplate]
     thresholds: Thresholds
 
 
 class EventInput(BaseModel):
+    needs_review: bool = False
     clarity_score: float = Field(default=0, ge=0, le=1)
     station_id: UUID | None = None
     model_config = ConfigDict(extra="forbid")

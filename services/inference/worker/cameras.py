@@ -7,6 +7,7 @@ import cv2
 
 from .config import Settings
 from .events import Publisher, Session
+from .observations import Observations, Sighting, resolve, station_at
 from .scheduler import FrameBudget, StreamDetector
 from .vision import Detector, Faces, Source, annotate, jpeg, open_source
 
@@ -35,6 +36,7 @@ class CameraWorker:
         publisher: Publisher,
         budget: FrameBudget | None = None,
     ) -> None:
+        self.observations: Observations | None = None
         self.budget = budget
         self.key = key
         self.org = org
@@ -81,6 +83,8 @@ class CameraWorker:
                 self.metrics.fps = 0
                 self.metrics.reconnects += 1
             finally:
+                if self.observations:
+                    self.observations.replace(self.key, [])
                 if cap is not None:
                     cap.release()
             self.stop.wait(delay)
@@ -119,6 +123,8 @@ class CameraWorker:
                     else:
                         detector.pose.predictor = None
                         detector.next_phone_check = 0.0
+                    if self.observations:
+                        self.observations.replace(self.key, [])
                     file_index = 0
                     next_sample = 0.0
                     session = Session(self.config, self.org, self.faces)
@@ -140,6 +146,69 @@ class CameraWorker:
             names, hits = session.analyze(
                 start, frame, tracks, phones, rule_time=timestamp
             )
+            links = {}
+            department = getattr(self.source, "department_id", None)
+            if self.observations and department:
+                height, width = frame.shape[:2]
+                frame_sightings = []
+                for track in tracks:
+                    x, _, r, b = track.box
+                    station = station_at(
+                        self.source.station_id,
+                        self.source.regions,
+                        (x + r) / (2 * width),
+                        b / height,
+                    )
+                    direct = session.ids.tracks[track.key]
+                    expires = start + self.config.max_frame_gap
+                    if direct.employee:
+                        expires = min(
+                            expires,
+                            direct.last_confirmed
+                            + session.thresholds.get("face_unverified_seconds", 15),
+                        )
+                    frame_sightings.append(
+                        Sighting(
+                            self.org,
+                            department,
+                            self.key,
+                            track.key,
+                            station,
+                            direct.employee,
+                            direct.score,
+                            expires,
+                        )
+                    )
+                observations = self.observations.replace(self.key, frame_sightings)
+                eligible = {t["employee_id"]: t["name"] for t in session.templates}
+                for subject in frame_sightings:
+                    employee, score, review = resolve(
+                        subject, observations, start, set(eligible)
+                    )
+                    home = next(
+                        (
+                            t.get("department_id")
+                            for t in session.templates
+                            if t["employee_id"] == employee
+                        ),
+                        None,
+                    )
+                    if (
+                        home
+                        and department != self.org
+                        and str(home) not in (str(self.org), str(department))
+                    ):
+                        employee, score, review = None, 0, True
+                    links[subject.track] = {
+                        "station_id": subject.station,
+                        "employee_id": employee,
+                        "identity_confidence": score if employee else None,
+                        "needs_review": review,
+                    }
+                    if employee:
+                        names[subject.track] = eligible[employee]
+                    else:
+                        names.pop(subject.track, None)
             annotated = annotate(frame, tracks, names)
             output = jpeg(annotated)
             tile = None
@@ -158,7 +227,10 @@ class CameraWorker:
                 # The manager can correct or withdraw a database identity later.
                 snapshot = jpeg(annotate(frame, tracks, None))
                 for hit in hits:
-                    self.publisher.offer(session.event(self.key, hit), snapshot)
+                    event = session.event(self.key, hit)
+                    if links:
+                        event.update(links[hit.track.key])
+                    self.publisher.offer(event, snapshot)
             elapsed = monotonic() - start
             with self.changed:
                 self.latest = output
@@ -192,6 +264,7 @@ class Cameras:
         self.faces = faces
         self.publisher = publisher
         self.lock = Lock()
+        self.observations = Observations()
         self.budget = FrameBudget(config)
         self.workers: dict[UUID, CameraWorker] = {}
         self.active: set[UUID] = set()
@@ -227,6 +300,7 @@ class Cameras:
                     self.publisher,
                     self.budget,
                 )
+                worker.observations = self.observations
                 worker.metrics.status = "waiting"
                 self.workers[key] = worker
                 self._promote()

@@ -9,6 +9,7 @@ import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import Field
 from starlette.concurrency import run_in_threadpool
 
 from .cameras import Cameras
@@ -19,6 +20,9 @@ from .vision import Faces, Source, decode_image, jpeg, open_source
 
 
 class Start(Source):
+    department_id: UUID | None = None
+    station_id: UUID | None = None
+    regions: list[dict] = Field(default_factory=list, max_length=64)
     org_id: UUID
 
 
