@@ -17,7 +17,7 @@ const examples: Record<string, string> = {
   phone_seconds: "How long phone evidence must persist. For example, 3 requires three seconds.",
   interaction_seconds: "How long two people must stay close and still. For example, 90 requires a minute and a half.",
   cooldown_seconds: "Minimum time before another alert of the same kind on the same track. For example, 20 sets a 20-second gap.",
-  motion_ratio: "Movement allowed before a person counts as moving. For example, 0.05 allows about 5% of the person's height.",
+  motion_ratio: "Movement allowed before a person counts as moving. For example, 0.05 allows 5% of the longer side of the person’s box.",
   interaction_distance: "Maximum distance between person centers. For example, 1 allows one average body height.",
   phone_region_ratio: "Extra margin around a detected phone box. For example, 0.12 adds 12% of the person's height when checking the hand or face.",
   phone_k: "Each unit requires 0.3 seconds of overlap. For example, 4 requires 1.2 seconds.",
@@ -49,7 +49,7 @@ const groups: { title: string; fields: Field[] }[] = [
   {
     title: "Motion and proximity",
     fields: [
-      ["motion_ratio", "Maximum movement / body height", 0.005, 0.5, 0.001],
+      ["motion_ratio", "Maximum movement / body size", 0.005, 0.5, 0.001],
       [
         "interaction_distance",
         "Interaction distance / body height",

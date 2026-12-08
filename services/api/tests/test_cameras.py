@@ -2,6 +2,7 @@ import asyncio
 from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
+import httpx
 from fastapi.testclient import TestClient
 from pytest import MonkeyPatch
 from sqlalchemy import select
@@ -10,6 +11,41 @@ from starlette.responses import StreamingResponse
 from app.core.workspace import manager_guard
 from app.models import AuditLog
 from app.services.auth import ManagerIdentity
+
+
+def test_camera_inventory_returns_live_rule_timers(
+    workspace: tuple[TestClient, ManagerIdentity, ManagerIdentity],
+    monkeypatch: MonkeyPatch,
+) -> None:
+    client, _, _ = workspace
+    camera = client.post(
+        "/cameras", json={"name": "Fixture", "source_type": "webcam", "source": "0"}
+    ).json()
+    diagnostic = {
+        "motion": 0.02,
+        "motion_limit": 0.045,
+        "phone_overlap": None,
+        "distance": None,
+        "resting_pose": True,
+        "inactivity_elapsed": 6,
+        "inactivity_target": 10,
+        "inactivity_fired": False,
+        "resting_elapsed": 4,
+        "resting_target": 8,
+        "resting_fired": False,
+    }
+    response = httpx.Response(
+        200,
+        json={
+            "cameras": {camera["id"]: {"rules_ready": True, "rules": {"1": diagnostic}}}
+        },
+    )
+    monkeypatch.setattr(
+        "app.services.cameras.call_worker", AsyncMock(return_value=response)
+    )
+    row = client.get("/cameras").json()[0]
+    assert row["rules_ready"] is True
+    assert row["rules"]["1"] == diagnostic
 
 
 def test_camera_validation_masking_and_media_scope(

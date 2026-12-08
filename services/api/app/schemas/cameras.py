@@ -87,6 +87,14 @@ class RuleDiagnostic(BaseModel):
     motion: float | None
     phone_overlap: bool | None
     distance: float | None
+    motion_limit: float | None = None
+    resting_pose: bool | None = None
+    inactivity_elapsed: float | None = None
+    inactivity_target: float | None = None
+    inactivity_fired: bool | None = None
+    resting_elapsed: float | None = None
+    resting_target: float | None = None
+    resting_fired: bool | None = None
 
 
 class CameraView(BaseModel):
@@ -104,6 +112,7 @@ class CameraView(BaseModel):
     gpu_memory_mb: float = 0
     matches: dict[int, TrackMatch] = Field(default_factory=dict)
     rules: dict[int, RuleDiagnostic] = Field(default_factory=dict)
+    rules_ready: bool | None = None
 
 
 class MediaGrant(BaseModel):

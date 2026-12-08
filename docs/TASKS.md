@@ -6,6 +6,7 @@
 - Cameras supports confirmed deletion of stopped cameras and archives departments after their cameras and employees are removed or reassigned. Live shows active departments. Employees uses the original registration and enrollment screen.
 - Camera identity matching uses the camera department and Unassigned employees. Department deletion can transfer stopped cameras and employees to a selected department before archiving.
 - The inference worker smooths brief keypoint jumps before measuring stillness and resting posture. Sustained movement, missing pose evidence, and expired tracks still interrupt the rules.
+- Stillness uses the longer side of the person’s box, including when they are lying down. The Live rule overlay shows active inactivity and resting timers for each track.
 - Live boxes show the registered employee code and name on direct matches and on unambiguous same-department, same-station views that borrow the match.
 - The README documents fresh Windows setup from GitHub. The browser checklist covers schema revision 0015, department setup and deletion, and department-scoped employee enrollment.
 

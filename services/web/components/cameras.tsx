@@ -10,6 +10,19 @@ import { cameraArea, cameraAreaName, cameraIsActive, departmentCameras } from ".
 import { Badge, Empty, Modal, Notice, Skeleton } from "./workspace-ui";
 
 type Region={station_id:string;left:number;top:number;right:number;bottom:number};
+type RuleDiagnostic = {
+  motion: number | null;
+  phone_overlap: boolean | null;
+  distance: number | null;
+  motion_limit?: number | null;
+  resting_pose?: boolean | null;
+  inactivity_elapsed?: number | null;
+  inactivity_target?: number | null;
+  inactivity_fired?: boolean | null;
+  resting_elapsed?: number | null;
+  resting_target?: number | null;
+  resting_fired?: boolean | null;
+};
 export type Camera = {
   regions:Region[];
   area_id: string;
@@ -24,7 +37,8 @@ export type Camera = {
   latency_ms: number;
   gpu_memory_mb: number;
   matches: Record<string, {best_score: number | null; votes: number}>;
-  rules: Record<string, {motion: number | null; phone_overlap: boolean | null; distance: number | null}>;
+  rules: Record<string, RuleDiagnostic>;
+  rules_ready?: boolean | null;
 };
 export function useCameras() {
   return useQuery({
@@ -413,6 +427,11 @@ export function Cameras() {
   </div>;
 }
 
+function ruleTimer(elapsed?: number | null, target?: number | null, fired?: boolean | null) {
+  if (elapsed == null || target == null) return "—";
+  return `${elapsed.toFixed(1)} / ${target} s${fired ? " (triggered)" : ""}`;
+}
+
 export function Feed({ camera, debug = false, tile = false }: { camera: Camera; debug?: boolean; tile?: boolean }) {
   const [showRules, setShowRules] = useState(false);
   const [url, setUrl] = useState("");
@@ -476,9 +495,20 @@ export function Feed({ camera, debug = false, tile = false }: { camera: Camera; 
         />
         {debug && showRules && (
           <div style={{ position: "absolute", bottom: 8, left: 8, background: "rgba(0,0,0,.82)", color: "white", padding: 8, fontSize: 12 }}>
+            {camera.rules_ready === false && <div>Activity settings haven’t loaded on this camera.</div>}
+            {camera.rules_ready !== false && !Object.keys(camera.rules ?? {}).length && <div>No active tracks to measure.</div>}
             {Object.entries(camera.rules ?? {}).map(([id, rule]) => (
               <div key={id}>
-                Track {id} · Motion {rule.motion?.toFixed(3) ?? "—"} · Phone {rule.phone_overlap == null ? "—" : rule.phone_overlap ? "overlap" : "no overlap"} · Nearest {rule.distance?.toFixed(2) ?? "—"}
+                <div>
+                  Track {id} · {rule.motion == null ? "Motion unavailable" : `Motion ${rule.motion.toFixed(3)}`}
+                  {rule.motion_limit != null && ` · Limit ${rule.motion_limit.toFixed(3)}`}
+                </div>
+                <div>Inactivity {ruleTimer(rule.inactivity_elapsed, rule.inactivity_target, rule.inactivity_fired)}</div>
+                <div>
+                  Resting {ruleTimer(rule.resting_elapsed, rule.resting_target, rule.resting_fired)}
+                  {rule.resting_pose === false && " · Resting pose not detected"}
+                </div>
+                <div>Phone {rule.phone_overlap == null ? "—" : rule.phone_overlap ? "overlap" : "no overlap"} · Nearest {rule.distance?.toFixed(2) ?? "—"}</div>
               </div>
             ))}
           </div>

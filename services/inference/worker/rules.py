@@ -12,9 +12,10 @@ from .vision import Track
 
 
 def motion_ratio(first: Track, second: Track) -> float:
-    height = max(1, first.box[3] - first.box[1])
+    left, top, right, bottom = first.box
+    body_size = max(1, right - left, bottom - top)
     pairs = [
-        dist(a, b) / height
+        dist(a, b) / body_size
         for a, b in zip(first.points[5:], second.points[5:])
         if a and b
     ]
@@ -211,19 +212,29 @@ class Rules:
             still[key] = motion <= config["motion_ratio"]
             self.diagnostics[key] = {
                 "motion": motion if motion != float("inf") else None,
+                "motion_limit": config["motion_ratio"],
                 "phone_overlap": None,
                 "distance": None,
             }
             if not still[key]:
                 self.anchors[key] = pose
             update("inactivity", (key,), track, still[key], "inactivity_seconds")
+            resting_pose = resting(pose)
             update(
                 "resting",
                 (key,),
                 track,
-                still[key] and resting(pose),
+                still[key] and resting_pose,
                 "resting_seconds",
             )
+            self.diagnostics[key]["resting_pose"] = resting_pose
+            for activity in ("inactivity", "resting"):
+                window = self.windows[(activity, (key,))]
+                target = config[activity + "_seconds"]
+                elapsed = 0.0 if window.since is None else now - window.since
+                self.diagnostics[key][activity + "_elapsed"] = min(elapsed, target)
+                self.diagnostics[key][activity + "_target"] = target
+                self.diagnostics[key][activity + "_fired"] = window.fired
             if phones is not None:
                 votes = self.votes.setdefault(key, deque())
                 overlaps = phone_near(track, phones, config["phone_region_ratio"])

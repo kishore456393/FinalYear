@@ -55,3 +55,7 @@ A separate replay measured both rules with the real pose and phone models at eac
 ## Pose smoothing regression
 
 The stillness and resting rules now use visible keypoints smoothed over time. Synthetic tracks with alternating keypoint shifts of 5% of body height used to produce zero stillness alerts at 2, 5, and 10 FPS under a movement limit of 4.5%. With the default 0.35-second smoothing setting, each test produced one inactivity alert and one resting alert. Sustained movement and missing pose evidence produced neither alert at those rates. The full suite passed with the synthetic model replay enabled, and the separate YOLO replay reproduced the phone and inactivity timings above with smoothing enabled.
+
+## Horizontal pose and 15-second holds
+
+Synthetic lying-down tracks with six pixels of keypoint jitter in a 160 by 36 pixel box fired Resting at 8 seconds and Inactivity at 10 seconds at both 2 and 5 FPS after motion normalization switched to the longer side of the box. The worker-to-API tests exercise a 15-second horizontal hold at 2 FPS with the Demo timings and with the longer Shift timings. A separate YOLO11n-pose and ByteTrack run processed 30 frames of a rotated synthetic person at 2 FPS. All 30 frames produced a track and a resting pose, and the rules fired at 8 and 10 seconds. These fixtures exercise lateral orientation and timing under controlled conditions.

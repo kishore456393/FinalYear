@@ -44,6 +44,8 @@ Activity timers use media time for files and monotonic time for live streams. A 
 
 Stillness and resting posture use time-based smoothing of the visible body points on each track. The worker setting `POSE_SMOOTHING_SECONDS` defaults to 0.35 seconds. Missing points stay missing, and a track reset clears the smoothed pose.
 
+The motion rule normalizes keypoint displacement by the longer side of the person's box so a horizontal pose is measured on the person's full image extent. Live focus diagnostics show the worker's current motion limit, inactivity and resting timers, and resting posture status.
+
 ### Face enrollment and matching
 
 - The API background worker uses the shared `ml/face` module to enroll employees after checking consent. It encrypts templates before storage and deletes temporary enrollment images. API request handlers hand off work without running face processing.
