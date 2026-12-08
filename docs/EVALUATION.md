@@ -36,3 +36,18 @@ The scripted integration tests use the worker session and HTTP publisher, organi
 The opt-in model replay builds a 16-second OpenCV video from the generated phone-holder fixture. An empty interval is followed by translation and a sustained stationary hold. YOLO, ByteTrack, the camera worker, and the API produced one phone-use row and one inactivity row. This scene exercises those two activities on synthetic pixels. Rest and interaction were tested with scripted tracks. Workplace precision and recall require labelled recordings.
 
 To include the replay on Windows with the inference weights installed, set `$env:RUN_SYNTHETIC_VIDEO = "1"` in PowerShell and run `make test`. Only aggregate overlay values and event metadata are printed when pytest capture is disabled.
+
+## Alert regression check, 2026-12-08
+
+The full suite passed with the synthetic video replay enabled. There were 73 API, 25 inference, and 17 web tests. The seven scripted worker-to-API scenarios verified all four alert types, including no alerts during the movement or brief-phone fixtures and no interaction alert for the far-apart pair. The API returned extended interaction with **Needs review**. Retries and eligible multi-camera fusion also passed their existing tests.
+
+The 16-second synthetic clip replayed through YOLO11n-pose, ByteTrack, and YOLO11n COCO and produced one phone-use alert and one inactivity alert in the temporary API database. The replay used Demo windows of three seconds for phone evidence and ten seconds for inactivity. Resting and interaction were verified with scripted tracks. There were no labelled workplace recordings for estimating real-world precision, recall, or false alarms per hour, and the live dashboard was outside this run.
+
+A separate replay measured both rules with the real pose and phone models at each frame rate. Times are seconds from the start of the clip.
+
+| Sampled FPS | Phone use (s) | Inactivity (s) |
+|---:|---:|---:|
+| 10 | 4.8 | 10.0 |
+| 5 | 4.8 | 10.0 |
+| 2.5 | 5.2 | 10.0 |
+| 2 | 5.0 | 10.0 |
