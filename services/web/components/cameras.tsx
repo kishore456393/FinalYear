@@ -1,6 +1,6 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-import { Camera as CameraIcon, Plus, Radio } from "lucide-react";
+import { Camera as CameraIcon, Plus, Radio, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { CoveragePanel } from "./coverage";
@@ -129,10 +129,10 @@ function CameraEditor({
         <label className="field">
           Workstations in view<select value={mode} onChange={e=>setMode(e.target.value as Camera["mode"])}><option value="single">One workstation</option><option value="several">Several workstations</option></select>
         </label>
-        {mode==="several" && <fieldset className="stack"><legend>Workstation rectangles</legend><p>Enter edges as fractions of the camera image. The bottom centre of a person?s box selects the station.</p>
+        {mode==="several" && <fieldset className="stack"><legend>Workstation rectangles</legend><p>Enter edges as fractions of the camera image. The bottom centre of a person’s box selects the station.</p>
           <svg viewBox="0 0 100 100" aria-label="Station region preview" role="img" style={{width:"100%",height:180,background:"var(--canvas)"}} preserveAspectRatio="none">
             {image && <image href={image} width="100" height="100" preserveAspectRatio="none"/>}
-            {regions.map((r,i)=><rect key={i} x={100*r.left} y={100*r.top} width={100*Math.max(0,r.right-r.left)} height={100*Math.max(0,r.bottom-r.top)} stroke="currentColor" strokeWidth=".5" fill="rgba(60,160,110,.25)"/>)}</svg>
+            {regions.map((r,i)=><rect key={i} x={100*r.left} y={100*r.top} width={100*Math.max(0,r.right-r.left)} height={100*Math.max(0,r.bottom-r.top)} stroke="currentColor" strokeWidth=".5" fill="var(--accent)" fillOpacity=".24"/>)}</svg>
           {regions.map((r,i)=><fieldset className="stack" key={i}><legend>Region {i+1}</legend><label>Station ID<input required value={r.station_id} onChange={e=>setRegions(regions.map((v,j)=>j===i?{...v,station_id:e.target.value}:v))}/></label>
             {(["left","top","right","bottom"] as const).map(k=><label key={k}>{k}<input type="number" min="0" max="1" step="0.01" required value={r[k]} onChange={e=>setRegions(regions.map((v,j)=>j===i?{...v,[k]:Number(e.target.value)}:v))}/></label>)}
             <button type="button" onClick={()=>setRegions(regions.filter((_,j)=>i!==j))}>Remove region</button></fieldset>)}
@@ -344,7 +344,7 @@ export function Cameras() {
           )}
           {!!members.length && <Link className="action quiet" href="/live">View Live</Link>}
           {!department.is_default &&
-            <button className="action quiet" disabled={busy} onClick={() =>
+            <button className="action quiet destructive" disabled={busy} onClick={() =>
               open({ kind: "delete", target: department, resource: "departments" })}>
               Delete department
             </button>}
@@ -362,7 +362,7 @@ export function Cameras() {
                   await api("cameras/" + camera.id + "/stop", { method: "POST" });
                   await list.refetch();
                 })}>Stop camera</button>}
-              <button className="action quiet" disabled={busy} onClick={() =>
+              <button className="action quiet destructive" disabled={busy} onClick={() =>
                 open({ kind: "delete", target: camera, resource: "cameras" })}>
                 Delete camera
               </button>
@@ -393,7 +393,7 @@ export function Cameras() {
           {notice && <Notice error>{notice.text}</Notice>}
           <div className="toolbar">
             <button type="button" className="action quiet" disabled={busy} onClick={() => open()}>Cancel</button>
-            <button className="action" disabled={busy}>{value ? "Move and delete" : "Delete"}</button>
+            <button className="action destructive" disabled={busy}>{value ? "Move and delete" : "Delete"}</button>
           </div>
         </form>
       </Modal>}
@@ -432,7 +432,7 @@ function ruleTimer(elapsed?: number | null, target?: number | null, fired?: bool
   return `${elapsed.toFixed(1)} / ${target} s${fired ? " (triggered)" : ""}`;
 }
 
-export function Feed({ camera, debug = false, tile = false }: { camera: Camera; debug?: boolean; tile?: boolean }) {
+export function Feed({ camera, debug = false, tile = false, focused = false }: { camera: Camera; debug?: boolean; tile?: boolean; focused?: boolean }) {
   const [showRules, setShowRules] = useState(false);
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
@@ -473,18 +473,18 @@ export function Feed({ camera, debug = false, tile = false }: { camera: Camera; 
       <div className="camera-heading">
         <strong>
           <Radio size={16} />
-          {camera.name}
+          {focused ? "Live feed" : camera.name}
         </strong>
-        <Badge tone="ok">
+        <span className="telemetry">
           {camera.fps.toFixed(1)} FPS · {Math.round(camera.latency_ms)} ms
-        </Badge>
+        </span>
       </div>
       {error ? (
         <Notice error>
           {error} <button onClick={() => retry(attempt + 1)}>Retry</button>
         </Notice>
       ) : url ? (
-        <div style={{ position: "relative" }}>
+        <div className="feed-media">
         <img
           src={url}
           alt={"Live activity tracking at " + camera.name}
@@ -494,7 +494,7 @@ export function Feed({ camera, debug = false, tile = false }: { camera: Camera; 
           }}
         />
         {debug && showRules && (
-          <div style={{ position: "absolute", bottom: 8, left: 8, background: "rgba(0,0,0,.82)", color: "white", padding: 8, fontSize: 12 }}>
+          <div className="rule-overlay">
             {camera.rules_ready === false && <div>Activity settings haven’t loaded on this camera.</div>}
             {camera.rules_ready !== false && !Object.keys(camera.rules ?? {}).length && <div>No active tracks to measure.</div>}
             {Object.entries(camera.rules ?? {}).map(([id, rule]) => (
@@ -564,15 +564,15 @@ export function Live() {
       const waiting = cameras.filter(c=>c.status==="waiting").length;
       const isOpen = !collapsed.has(d.id);
       return <section key={d.id} className="panel stack">
-        <div className="camera-heading"><h2><button className="action quiet" aria-expanded={isOpen} aria-controls={"feeds-"+d.id} onClick={() => setCollapsed(prev => {
+        <div className="camera-heading"><h2><button className="department-toggle" aria-expanded={isOpen} aria-controls={"feeds-"+d.id} onClick={() => setCollapsed(prev => {
           const next = new Set(prev); if (next.has(d.id)) next.delete(d.id); else next.add(d.id); return next;
-        })}>{d.name}</button></h2><span>{live} live · {waiting} waiting</span></div>
-        <div className="toolbar">
+        })}><ChevronDown size={17} aria-hidden="true" />{d.name}</button></h2><span>{live} live · {waiting} waiting</span></div>
+        <div className="toolbar live-actions">
           <button className="action" disabled={!cameras.length || !!busy} onClick={() => control(d.id,"start")}>Start department</button>
           <button className="action quiet" disabled={!cameras.length || !!busy} onClick={() => control(d.id,"stop")}>Stop department</button>
         </div>
         <div id={"feeds-"+d.id} hidden={!isOpen}>
-          {isOpen && <div className="workspace-grid">{cameras.map(c => <article className="panel stack" key={c.id}>
+          {isOpen && <div className="feed-grid">{cameras.map(c => <article className="feed-tile" key={c.id}>
                   {c.status === "online" ? <>
                     <Feed camera={c} tile={cameras.length > 1} debug={cameras.length === 1}/>
                     <div className="toolbar"><Badge tone="ok">Live</Badge><button className="action quiet" onClick={()=>setFocus(c.id)}>Focus on {c.name}</button></div>
@@ -584,7 +584,7 @@ export function Live() {
     {!!activeDepartments.length &&
       <CoveragePanel live departmentIds={activeDepartments.map(({ department }) => department.id)} />}
     {focus && <Modal title={focused?.name || "Camera"} close={()=>setFocus("")}>
-      {focused?.status==="online" ? <Feed camera={focused} debug/> : <Empty>Camera offline.</Empty>}
+      {focused?.status==="online" ? <Feed camera={focused} debug focused/> : <Empty>Camera offline.</Empty>}
     </Modal>}
   </div>;
 }

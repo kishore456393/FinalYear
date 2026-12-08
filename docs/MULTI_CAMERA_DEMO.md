@@ -2,6 +2,10 @@
 
 Use a disposable demo site running the API, web and Windows inference at schema revision `0015`. These steps are manual browser checks. Automated tests covered the API, inference and database behavior. Browser rendering and real cameras still need separate checks.
 
+## Dashboard navigation
+
+Open **Management / Cameras** to configure a department and start its cameras. Under **Monitoring / Live**, open a camera's focus view for a larger image and rule diagnostics. **Monitoring / Alerts** opens the evidence review queue. The sun or moon button changes the theme and remembers the choice in the current browser. On a phone, swipe the navigation row to reach additional sections.
+
 ## Generate file cameras
 
 From the project root, run this in PowerShell. It prints a new temporary directory containing seven distinct MJPEG files with moving geometric markers. Enter a file's absolute Windows path as the private source when adding a camera. These files exercise streaming, scheduling and coverage. They contain no recorded people.

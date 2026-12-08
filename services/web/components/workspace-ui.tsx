@@ -1,7 +1,7 @@
 "use client";
 import * as Dialog from "@radix-ui/react-dialog";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Inbox, Moon, Sun, X } from "lucide-react";
+import { Inbox, Moon, Sun, X, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
@@ -52,10 +52,10 @@ export function Panel({
     </section>
   );
 }
-export function Stat({ label, value }: { label: string; value: ReactNode }) {
+export function Stat({ label, value, icon: Icon }: { label: string; value: ReactNode; icon: LucideIcon }) {
   return (
     <div className="stat">
-      <span>{label}</span>
+      <span>{label}<Icon size={17} aria-hidden="true" /></span>
       <strong>{value}</strong>
     </div>
   );

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import {useQuery} from "@tanstack/react-query";
 import {Bar, BarChart, CartesianGrid, ResponsiveContainer, XAxis, YAxis, Tooltip} from "recharts";
 import {api} from "../lib/api";
@@ -21,9 +21,9 @@ export function CoveragePanel({live=false,department="",departmentIds,area="",ca
     }
   }
   const chart=[...totals.values()].filter(v=>v.total>0).map(v=>({label:v.label,coverage:Math.round(1000*v.live/v.total)/10}));
-  return <Panel title={live?"No coverage":"Camera and department coverage"}>
+  return <Panel title={live?"Coverage gaps":"Camera and department coverage"}>
     {query.isPending?<Skeleton/>:query.error?<Notice error>{query.error.message}</Notice>:!rows.length?<Empty>No coverage observations in this period.</Empty>:<>
-      {!live && <><p>Percentage of observed camera time with a live feed. The default period is the last 24 hours.</p><ResponsiveContainer width="100%" height={220}><BarChart data={chart}><CartesianGrid strokeDasharray="3 5"/><XAxis dataKey="label"/><YAxis domain={[0,100]} unit="%"/><Tooltip/><Bar dataKey="coverage" name="Coverage (%)" fill="var(--leaf)"/></BarChart></ResponsiveContainer><ul>{chart.map((c,i)=><li key={i}>{c.label} · {c.coverage}%</li>)}</ul></>}
+      {!live && <><p>Percentage of observed camera time with a live feed. The default period is the last 24 hours.</p><ResponsiveContainer width="100%" height={220}><BarChart data={chart}><CartesianGrid stroke="var(--stroke)" vertical={false} strokeDasharray="3 5"/><XAxis dataKey="label" tick={{fill:"var(--secondary)",fontSize:11}}/><YAxis tick={{fill:"var(--secondary)",fontSize:11}} domain={[0,100]} unit="%"/><Tooltip contentStyle={{background:"var(--surface)",borderColor:"var(--stroke)"}} cursor={{fill:"var(--tint)"}}/><Bar dataKey="coverage" name="Coverage (%)" fill="var(--accent)"/></BarChart></ResponsiveContainer><ul>{chart.map((c,i)=><li key={i}>{c.label} · {c.coverage}%</li>)}</ul></>}
       {rows.some(r=>r.gaps.length)?<ul>{rows.flatMap(r=>r.gaps.map(g=><li key={r.camera_id+g.start}>{r.camera} · {new Date(g.start).toLocaleString()} – {new Date(g.end).toLocaleString()}</li>))}</ul>:<p>No recorded gaps in this period.</p>}
     </>}
   </Panel>;

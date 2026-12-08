@@ -116,3 +116,5 @@ After the demo, use the [target production design](ARCHITECTURE.md#target-produc
 - Activity timing presets, short-gap retention and upper-body phone detection implemented. Verify alerts on labelled recordings.
 
 - Added a configurable face re-verification timeout for stable track labels.
+
+- Redesigned the nine dashboard and access screens with shared light and dark themes. Added contrast checks for action, status and body text.

@@ -28,7 +28,7 @@ export function SetupForm() {
     <label>Email address<Input name="email" type="email" autoComplete="username" maxLength={254} required /></label>
     <label>Password<Input name="password" type="password" autoComplete="new-password" minLength={15} maxLength={128} required /></label>
     <label>Setup token<Input name="token" type="password" autoComplete="off" maxLength={512} required /></label>
-    {notice && <p role="alert">{notice}</p>}
-    <Button type="submit" disabled={busy}>Create manager account</Button>
+    {notice && <p role="alert" className="form-notice">{notice}</p>}
+    <Button className="primary-button" type="submit" disabled={busy}>Create manager account</Button>
   </form>;
 }

@@ -13,6 +13,8 @@ import {
   Bell,
   Camera,
   ChartNoAxesCombined,
+  ChevronRight,
+  CircleUserRound,
   LayoutDashboard,
   Settings2,
   Users,
@@ -34,6 +36,11 @@ const icons = {
   reports: ChartNoAxesCombined,
   settings: Settings2,
 };
+
+const navigation = [
+  { label: "Monitoring", pages: ["overview", "live", "alerts", "reports"] },
+  { label: "Management", pages: ["employees", "cameras", "settings"] },
+] as const satisfies ReadonlyArray<{ label: string; pages: ReadonlyArray<keyof typeof icons> }>;
 
 type Props = {
   params: Promise<{ section: string }>;
@@ -89,35 +96,40 @@ export default async function WorkspacePage({ params, searchParams }: Props) {
         </a>
         <aside className="workspace-sidebar">
           <Brand />
-          <p className="nav-label">Workspace</p>
           <nav aria-label="Workspace navigation">
-            {sections.map((item) => {
-              const Icon = icons[item.slug];
-              return (
-                <Link
-                  key={item.slug}
-                  href={`/${item.slug}`}
-                  prefetch={false}
-                  aria-current={item.slug === current.slug ? "page" : undefined}
-                  className="nav-link"
-                >
-                  <span className="nav-icon" aria-hidden="true">
-                    <Icon size={18} />
-                  </span>
-                  <span>{item.title}</span>
-                </Link>
-              );
-            })}
+            {navigation.map(({ label, pages }) => (
+              <div className="nav-group" key={label} role="group" aria-label={label}>
+                <p className="nav-label" aria-hidden="true">{label}</p>
+                {pages.map((slug) => {
+                  const item = sections.find((entry) => entry.slug === slug)!;
+                  const Icon = icons[item.slug];
+                  return (
+                    <Link
+                      key={item.slug}
+                      href={`/${item.slug}`}
+                      prefetch={false}
+                      aria-current={item.slug === current.slug ? "page" : undefined}
+                      className="nav-link"
+                    >
+                      <span className="nav-icon" aria-hidden="true">
+                        <Icon size={18} />
+                      </span>
+                      <span>{item.title}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
         </aside>
         <div className="workspace-body">
           <header className="workspace-header">
             <span className="breadcrumb">
-              Workspace <span>/</span> {current.title}
+              Workspace <ChevronRight size={13} aria-hidden="true" /> <strong>{current.title}</strong>
             </span>
             <ThemeSwitch />
             <span className="manager-status">
-              <span aria-hidden="true" />
+              <CircleUserRound size={17} aria-hidden="true" />
               Manager
             </span>
             <SignOut />
@@ -133,7 +145,7 @@ export default async function WorkspacePage({ params, searchParams }: Props) {
             {current.slug === "live" && (
               <div className="live-grid">
                 <Live />
-                <section className="panel">
+                <section className="panel alert-rail">
                   <h2>New alerts</h2>
                   <Alerts compact />
                 </section>

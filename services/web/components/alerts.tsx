@@ -236,7 +236,7 @@ export function Alerts({ compact = false }: { compact?: boolean }) {
       ) : !all.length ? (
         <Empty>No matching alerts.</Empty>
       ) : (
-        <div className="event-list">
+        <div className={compact ? "event-list" : "event-list review-queue"}>
           {all.slice(0, compact ? 5 : limit).map((e) => (
             <article key={e.event_id}>
               {!compact && (
@@ -259,13 +259,13 @@ export function Alerts({ compact = false }: { compact?: boolean }) {
                   {e.identity} · {e.camera}
                 </p>
                 <small>{dateTime(e.rule_fired_at)}</small>
-                <div>
-                  <Badge tone={e.severity === "needs_review" ? "warn" : ""}>
-                    {e.severity === "needs_review" ? "Needs review" : "Alert"} ·{" "}
-                    {e.status}
-                  </Badge>
-                  {e.synthetic && <Badge>Demo</Badge>}
-                </div>
+              </div>
+              <div className="event-status">
+                <Badge tone={e.severity === "needs_review" ? "warn" : ""}>
+                  {e.severity === "needs_review" ? "Needs review" : "Alert"} ·{" "}
+                  {e.status}
+                </Badge>
+                {e.synthetic && <Badge>Demo</Badge>}
               </div>
               {!compact && <ReviewActions row={e} />}
             </article>
