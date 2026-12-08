@@ -115,8 +115,9 @@ def test_directory_enrollment_withdrawal_and_isolation(
     }
     feed = client.get("/internal/embeddings", headers=worker_headers)
     template = feed.json()["templates"][0]
-    assert set(template) == {"employee_id", "name", "ciphertext"}
+    assert set(template) == {"employee_id", "code", "name", "ciphertext"}
     assert template["employee_id"] == key
+    assert template["code"] == DATA["code"].upper()
     assert feed.headers["cache-control"] == "private, no-store"
     assert client.get("/employees").json()[0]["poses"] == ["front"]
     renamed = {**DATA, "name": "Renamed Volunteer", "is_active": True}

@@ -79,7 +79,7 @@ The `/health` and `/ready` probes use the status responses shown above, includin
 
 Enrollment accepts a bounded upload, checks consent, and hands it to an API background worker. The worker uses the shared `ml/face` module and checks consent again before saving. The public API returns enrollment status and never returns photos or embeddings.
 
-An authenticated internal inference endpoint supplies a versioned set of encrypted templates for active, consenting employees in the worker's assigned organization. It checks the worker's camera assignment. The response contains the encrypted templates and only the metadata needed to decrypt and match them. Inference decrypts and matches locally in memory. The internal endpoint is unavailable to browser users.
+An authenticated internal inference endpoint supplies encrypted templates for active, consenting employees in the worker's assigned organization. It includes each employee's internal ID, registered employee code, name, and department assignment so the worker can match and label live tracks. Inference decrypts and matches locally in memory. The internal endpoint is unavailable to browser users.
 
 ## Multi-camera manager routes
 

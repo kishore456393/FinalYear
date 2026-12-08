@@ -38,7 +38,7 @@ from app.services.employees import eligible
 
 async def template_feed(db: AsyncSession, org: UUID) -> TemplateFeed:
     stmt = (
-        select(FaceEmbedding, Employee.name, Employee.department_id)
+        select(FaceEmbedding, Employee.name, Employee.code, Employee.department_id)
         .join(
             Employee,
             (Employee.org_id == FaceEmbedding.org_id)
@@ -61,14 +61,15 @@ async def template_feed(db: AsyncSession, org: UUID) -> TemplateFeed:
     templates = [
         EncryptedTemplate(
             employee_id=face.employee_id,
+            code=code,
             name=name,
             ciphertext=face.ciphertext.decode("ascii"),
         )
-        for face, name, _ in records
+        for face, name, code, _ in records
     ]
     return TemplateFeed(
         org_id=org,
-        departments={face.employee_id: dep for face, _, dep in records},
+        departments={face.employee_id: dep for face, _, _, dep in records},
         templates=templates,
         thresholds=await thresholds(db, org),
     )

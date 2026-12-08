@@ -181,10 +181,11 @@ class CameraWorker:
                         )
                     )
                 observations = self.observations.replace(self.key, frame_sightings)
-                eligible = {t["employee_id"]: t["name"] for t in session.templates}
+                eligible = session.identity_labels()
+                employees = set(eligible)
                 for subject in frame_sightings:
                     employee, score, review = resolve(
-                        subject, observations, start, set(eligible)
+                        subject, observations, start, employees
                     )
                     links[subject.track] = {
                         "station_id": subject.station,

@@ -104,6 +104,14 @@ class Session:
         self.thresholds = {}
         self.refresh_at = 0.0
 
+    def identity_labels(self) -> dict[str, str]:
+        labels = {}
+        for item in self.templates:
+            code = item.get("code")
+            name = item["name"]
+            labels[item["employee_id"]] = f"{code} - {name}" if code else name
+        return labels
+
     def analyze(
         self,
         now: float,
@@ -137,7 +145,7 @@ class Session:
             except (httpx.HTTPError, ValueError, KeyError):
                 self.templates = []
                 self.refresh_at = now + self.config.retry_feed_seconds
-        names = {item["employee_id"]: item["name"] for item in self.templates}
+        names = self.identity_labels()
         unverified_after = self.thresholds.get("face_unverified_seconds", 15)
         self.ids.retain(
             {t.key for t in tracks},

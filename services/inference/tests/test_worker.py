@@ -113,7 +113,12 @@ def test_live_identity_grace_refresh_expiry_and_revocation(
             "face_unverified_seconds": 6,
         },
         "templates": [
-            {"employee_id": "a", "name": "Fixture A", "embedding": [1, 0]},
+            {
+                "employee_id": "a",
+                "code": "EMP-01",
+                "name": "Fixture A",
+                "embedding": [1, 0],
+            },
             {"employee_id": "b", "name": "Fixture B", "embedding": [0, 1]},
         ],
     }
@@ -135,19 +140,19 @@ def test_live_identity_grace_refresh_expiry_and_revocation(
         return session.analyze(now, frame, list(tracks), None)[0]
 
     assert labels(0, track) == labels(1, track) == {}
-    assert labels(2, track) == {1: "Fixture A"}
+    assert labels(2, track) == {1: "EMP-01 - Fixture A"}
     assert labels(3) == {}
-    assert labels(4, track) == {1: "Fixture A"}
-    assert labels(5, track) == {1: "Fixture A"}
+    assert labels(4, track) == {1: "EMP-01 - Fixture A"}
+    assert labels(5, track) == {1: "EMP-01 - Fixture A"}
     vector[:] = [0, 0]
     for now in range(6, 11):
-        assert labels(now, track) == {1: "Fixture A"}
+        assert labels(now, track) == {1: "EMP-01 - Fixture A"}
     assert labels(11, track) == {}
 
     vector[:] = [1, 0]
     for now in (12, 13, 14):
         labels(now, track)
-    assert labels(15, track) == {1: "Fixture A"}
+    assert labels(15, track) == {1: "EMP-01 - Fixture A"}
     vector[:] = [0, 1]
     assert labels(17, track) == {}
     for now in (18, 19, 20):

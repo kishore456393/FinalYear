@@ -37,6 +37,7 @@ class Thresholds(BaseModel):
 
 class EncryptedTemplate(BaseModel):
     employee_id: UUID
+    code: str
     name: str
     ciphertext: str
 

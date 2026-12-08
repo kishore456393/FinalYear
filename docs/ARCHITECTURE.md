@@ -69,4 +69,6 @@ Site records own departments, areas and cameras. The shared budget defaults to 1
 
 Camera mode determines station evidence. A single-workstation camera can have one station ID. For several workstations, the bottom centre of a track box must select an unambiguous marked station. Direct observations can support another camera in the same department when both see the same configured station at overlapping times. Expired observations, conflicts, multiple occupants in one view and withdrawn eligibility limit propagation. A manual shift assignment is available for manager review. It never establishes identity.
 
+Live video labels use the registered employee code and name for both direct matches and identities supported by another camera. A box without a confirmed identity shows its temporary camera track number and **Unidentified**. Evidence images omit the employee code and name.
+
 The API maintenance task polls frame freshness every five seconds by default. The reporting denominator is observed camera time, summed across cameras for a department. A delayed observation following a live period records the unverified interval as uncovered. Each evidence view retains its recording area. See [browser checks and benchmark conditions](MULTI_CAMERA_DEMO.md).
