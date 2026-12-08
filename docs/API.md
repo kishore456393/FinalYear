@@ -6,6 +6,8 @@
 
 Managers can delete one report event with `DELETE /events/{id}`. A successful request returns 204, audits the deletion and invalidates access through previously issued snapshot links.
 
+The Alerts page uses `DELETE /events` to delete every alert in the manager’s accessible departments, including alerts outside the current filters. It returns `{"deleted": 24}` with the number deleted, or zero if there are no alerts in scope. It records a bulk deletion audit entry and revokes access to the deleted alerts and their snapshot links.
+
 In the demo, managers can edit employees with `PATCH /employees/{id}` and delete them with `DELETE /employees/{id}`. Delete returns 204, removes the employee, consent history and face templates, and clears employee references on events so reports show Unidentified. Both routes enforce organization scope and browser write checks.
 
 Employee responses include saved capture poses and quality scores. `DELETE /employees/{id}/enroll/{pose}` removes one capture and requests an inference refresh. Use the existing enrollment POST to capture that pose again. The browser displays pose placeholders because enrollment photos are discarded.

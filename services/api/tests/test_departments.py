@@ -4,9 +4,11 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from app.commands.manager_departments import assign
 from app.core.workspace import manager_guard
+from app.models import AuditLog
 from app.services.auth import ManagerIdentity
 
 
@@ -37,6 +39,51 @@ def record_event(client: TestClient, camera: str) -> str:
     )
     assert response.status_code == 200
     return event_id
+
+
+def test_bulk_delete_uses_the_recorded_department(
+    workspace: tuple[TestClient, ManagerIdentity, ManagerIdentity],
+) -> None:
+    client, manager, _ = workspace
+    department_id = client.post("/departments", json={"name": "Studio"}).json()["id"]
+    area_id = client.post(
+        f"/departments/{department_id}/areas", json={"name": "West"}
+    ).json()["id"]
+    camera_id = client.post(
+        "/cameras", json={"name": "Fixture", "source_type": "webcam", "source": "0"}
+    ).json()["id"]
+    original = record_event(client, camera_id)
+    assert (
+        client.patch(
+            f"/cameras/{camera_id}/area", json={"area_id": area_id}
+        ).status_code
+        == 204
+    )
+    moved = record_event(client, camera_id)
+
+    async def set_departments(departments: set[UUID]) -> None:
+        async with client.app.state.database_sessions.begin() as db:
+            await assign(db, manager.org_id, manager.id, departments)
+
+    asyncio.run(set_departments({UUID(department_id)}))
+    assert client.get("/events").json()[0]["event_id"] == moved
+    assert client.delete("/events").json() == {"deleted": 1}
+    assert client.get("/events").json() == []
+
+    asyncio.run(set_departments({manager.org_id}))
+    assert [row["event_id"] for row in client.get("/events").json()] == [original]
+
+    async def check_audit() -> None:
+        async with client.app.state.database_sessions() as db:
+            entry = await db.scalar(
+                select(AuditLog).where(
+                    AuditLog.org_id == manager.org_id,
+                    AuditLog.action == "event.delete_all",
+                )
+            )
+            assert entry is not None and entry.user_id == manager.id
+
+    asyncio.run(check_audit())
 
 
 def test_hierarchy_scope_and_history(

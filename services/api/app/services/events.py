@@ -24,7 +24,12 @@ from app.models import (
 )
 from app.repositories.cameras import get_camera
 from app.repositories.departments import employee_department
-from app.repositories.events import event, listing, thresholds
+from app.repositories.events import (
+    event,
+    listing,
+    soft_delete_visible_events,
+    thresholds,
+)
 from app.schemas.events import (
     EncryptedTemplate,
     EventInput,
@@ -272,6 +277,12 @@ async def remove_event(db: AsyncSession, manager: ManagerIdentity, key: UUID) ->
     row = await event(db, manager.org_id, key, True)
     row.deleted_at = datetime.now(UTC)
     audit(db, manager, "event.delete", key)
+
+
+async def remove_all_events(db: AsyncSession, manager: ManagerIdentity) -> int:
+    deleted = await soft_delete_visible_events(db, manager.org_id, datetime.now(UTC))
+    audit(db, manager, "event.delete_all")
+    return deleted
 
 
 def synthetic_snapshot(index: int) -> bytes:

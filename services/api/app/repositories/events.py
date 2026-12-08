@@ -1,7 +1,8 @@
+from datetime import datetime
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import and_, select
+from sqlalchemy import ColumnElement, and_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import ActivityEvent as Event
@@ -18,13 +19,16 @@ async def thresholds(db: AsyncSession, org: UUID) -> Thresholds:
     return Thresholds.model_validate(values)
 
 
-async def event(db: AsyncSession, org: UUID, key: UUID, lock: bool = False) -> Event:
-    q = select(Event).where(
+def visible_events(db: AsyncSession, org: UUID) -> tuple[ColumnElement[bool], ...]:
+    return (
         Event.org_id == org,
-        Event.event_id == key,
         Event.deleted_at.is_(None),
         Event.recorded_area_id.in_(visible_areas(db, org)),
     )
+
+
+async def event(db: AsyncSession, org: UUID, key: UUID, lock: bool = False) -> Event:
+    q = select(Event).where(*visible_events(db, org), Event.event_id == key)
     row = await db.scalar(q.with_for_update() if lock else q)
     if not row:
         raise HTTPException(404, "Event not found.")
@@ -41,11 +45,7 @@ async def listing(
             Employee,
             and_(Employee.org_id == Event.org_id, Employee.id == Event.employee_id),
         )
-        .where(
-            Event.org_id == org,
-            Event.deleted_at.is_(None),
-            Event.recorded_area_id.in_(visible_areas(db, org)),
-        )
+        .where(*visible_events(db, org))
     )
     if key:
         q = q.where(Event.event_id == key)
@@ -101,6 +101,18 @@ async def listing(
         )
         for row, camera, name in records
     ]
+
+
+async def soft_delete_visible_events(
+    db: AsyncSession, org: UUID, deleted_at: datetime
+) -> int:
+    result = await db.execute(
+        update(Event)
+        .where(*visible_events(db, org))
+        .values(deleted_at=deleted_at)
+        .execution_options(synchronize_session=False)
+    )
+    return result.rowcount
 
 
 async def supporting_view(db: AsyncSession, org: UUID, key: UUID) -> EventCameraView:

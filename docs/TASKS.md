@@ -118,3 +118,5 @@ After the demo, use the [target production design](ARCHITECTURE.md#target-produc
 - Added a configurable face re-verification timeout for stable track labels.
 
 - Redesigned the nine dashboard and access screens with shared light and dark themes. Added contrast checks for action, status and body text.
+
+- Added an audited Delete all alerts action with confirmation on the Alerts page. The action uses the manager's department access and applies across alert filters.

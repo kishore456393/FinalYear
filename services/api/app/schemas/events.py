@@ -102,6 +102,10 @@ class EventView(BaseModel):
     synthetic: bool
 
 
+class DeletedEvents(BaseModel):
+    deleted: int
+
+
 class Review(BaseModel):
     model_config = ConfigDict(extra="forbid")
     status: Literal["confirmed", "rejected"] | None = None

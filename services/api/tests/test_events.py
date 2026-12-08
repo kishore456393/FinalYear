@@ -102,6 +102,42 @@ def test_demo_data_repeatable_and_labelled(
     assert any(e["identity"].startswith("Demo") for e in rows)
 
 
+def test_bulk_delete_clears_all_alert_statuses_in_one_organization(
+    workspace: tuple[TestClient, ManagerIdentity, ManagerIdentity],
+) -> None:
+    client, first, other = workspace
+    assert client.post("/settings/demo-data").json() == {"added": 24}
+    path = "/events/" + client.get("/events").json()[0]["event_id"]
+    assert client.patch(path, json={"status": "confirmed"}).status_code == 200
+    ticket = client.post(path + "/evidence-url").json()["url"].removeprefix("/api")
+    assert client.get(ticket).status_code == 200
+    client.app.dependency_overrides[manager_guard] = lambda: other
+    assert client.delete("/events").json() == {"deleted": 0}
+    assert client.post("/settings/demo-data").json() == {"added": 24}
+
+    del client.app.dependency_overrides[manager_guard]
+    headers = {
+        "Origin": client.app.state.config.frontend_origin,
+        "X-CSRF-Protection": "1",
+    }
+    assert client.delete("/events", headers=headers).status_code == 401
+    assert (
+        client.delete("/events", headers={"Origin": headers["Origin"]}).status_code
+        == 403
+    )
+    client.app.dependency_overrides[manager_guard] = lambda: first
+    assert len(client.get("/events").json()) == 24
+    response = client.delete("/events")
+    assert response.status_code == 200
+    assert response.json() == {"deleted": 24}
+    assert client.get("/events").json() == []
+    assert client.get(ticket).status_code == 404
+    assert client.post(path + "/evidence-url").status_code == 404
+    assert client.delete("/events").json() == {"deleted": 0}
+    client.app.dependency_overrides[manager_guard] = lambda: other
+    assert len(client.get("/events").json()) == 24
+
+
 def test_identity_grace_setting_persists_and_reaches_worker(
     workspace: tuple[TestClient, ManagerIdentity, ManagerIdentity],
 ) -> None:

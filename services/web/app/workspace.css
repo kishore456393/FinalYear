@@ -47,6 +47,8 @@
 .stat strong, .ranking strong, time, td { font-variant-numeric: tabular-nums; }
 .toolbar, .review-actions, .steps, .section-head, .camera-heading, .camera-heading strong { display: flex; gap: .55rem; align-items: center; flex-wrap: wrap; }
 .toolbar { margin-bottom: 1rem; }
+.delete-all-alerts { margin-inline-start: auto; }
+.delete-all-alerts + .notice { flex-basis: 100%; }
 .stack > .toolbar, .panel .toolbar { margin: 0; }
 .section-head, .camera-heading { justify-content: space-between; }
 .camera-heading > span:not(.badge, .telemetry), .section-head h2 span { color: var(--secondary); font-size: .82rem; }
