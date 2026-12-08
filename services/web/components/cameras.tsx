@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Camera as CameraIcon, Plus, Radio, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
-import { CoveragePanel } from "./coverage";
 import { useDepartments, type Department } from "./departments";
 import { api, request } from "../lib/api";
 import { cameraArea, cameraAreaName, cameraIsActive, departmentCameras } from "../lib/camera-groups";
@@ -581,8 +580,6 @@ export function Live() {
         </div>
       </section>;
     })}
-    {!!activeDepartments.length &&
-      <CoveragePanel live departmentIds={activeDepartments.map(({ department }) => department.id)} />}
     {focus && <Modal title={focused?.name || "Camera"} close={()=>setFocus("")}>
       {focused?.status==="online" ? <Feed camera={focused} debug focused/> : <Empty>Camera offline.</Empty>}
     </Modal>}
