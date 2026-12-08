@@ -122,3 +122,5 @@ After the demo, use the [target production design](ARCHITECTURE.md#target-produc
 - Added an audited Delete all alerts action with confirmation on the Alerts page. The action uses the manager's department access and applies across alert filters.
 
 - Removed the coverage gaps panel from Live. Camera uptime and gaps are available in Reports.
+
+- Reviewed the multi-camera branch security controls and reconciled the demo documentation. Outstanding evidence lifecycle work is listed in the [security review](SECURITY.md#security-audit-of-c79d340).

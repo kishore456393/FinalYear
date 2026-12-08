@@ -34,3 +34,5 @@ Set-Location FinalYear
 On later runs, open Docker Desktop and double-click `start.bat`.
 
 See [Architecture](docs/ARCHITECTURE.md) for how the services fit together and the [demo checklist](docs/DEMO_CHECKLIST.md) for browser checks.
+
+The [security review](docs/SECURITY.md#security-audit-of-c79d340) covers the current demo, dependency checks and open privacy risks. Review these findings before using real employee data.

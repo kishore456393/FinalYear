@@ -1,4 +1,4 @@
-# API skeleton
+# Vision Monitor API
 
 From the project root, run `docker compose up --build`. In another terminal,
 open `http://127.0.0.1:8000/health` to check that the API is running. Open
