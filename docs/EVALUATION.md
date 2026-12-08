@@ -51,3 +51,7 @@ A separate replay measured both rules with the real pose and phone models at eac
 | 5 | 4.8 | 10.0 |
 | 2.5 | 5.2 | 10.0 |
 | 2 | 5.0 | 10.0 |
+
+## Pose smoothing regression
+
+The stillness and resting rules now use visible keypoints smoothed over time. Synthetic tracks with alternating keypoint shifts of 5% of body height used to produce zero stillness alerts at 2, 5, and 10 FPS under a movement limit of 4.5%. With the default 0.35-second smoothing setting, each test produced one inactivity alert and one resting alert. Sustained movement and missing pose evidence produced neither alert at those rates. The full suite passed with the synthetic model replay enabled, and the separate YOLO replay reproduced the phone and inactivity timings above with smoothing enabled.

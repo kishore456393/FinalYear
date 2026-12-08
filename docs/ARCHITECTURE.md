@@ -42,6 +42,8 @@ In Settings, choose Demo for short recordings (10 seconds of inactivity, 8 secon
 
 Activity timers use media time for files and monotonic time for live streams. A returning track ID retains its timers for up to 3 seconds. The worker checks enlarged upper-body crops for phones every 0.3 seconds and measures the duration of overlap near a wrist or nose.
 
+Stillness and resting posture use time-based smoothing of the visible body points on each track. The worker setting `POSE_SMOOTHING_SECONDS` defaults to 0.35 seconds. Missing points stay missing, and a track reset clears the smoothed pose.
+
 ### Face enrollment and matching
 
 - The API background worker uses the shared `ml/face` module to enroll employees after checking consent. It encrypts templates before storage and deletes temporary enrollment images. API request handlers hand off work without running face processing.

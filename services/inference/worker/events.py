@@ -98,7 +98,7 @@ class Session:
         self.org = org
         self.faces = faces
         self.department = department
-        self.rules = Rules()
+        self.rules = Rules(config.pose_smoothing_seconds)
         self.ids = TrackIdentities()
         self.templates = []
         self.thresholds = {}
@@ -125,7 +125,7 @@ class Session:
                         if item.get("department_id") in allowed
                     ]
                 if self.thresholds != data["thresholds"]:
-                    self.rules = Rules()
+                    self.rules = Rules(self.config.pose_smoothing_seconds)
                 if (
                     self.thresholds.get("face_match_threshold")
                     != data["thresholds"].get("face_match_threshold")
