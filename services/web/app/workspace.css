@@ -54,8 +54,20 @@
 .search { display: flex; align-items: center; gap: .5rem; margin-right: auto; }
 .search input { min-width: 0; width: 100%; outline: none; }
 .search:focus-within { outline: 2px solid var(--accent); }
-.filters, .settings-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .8rem; align-items: end; }
-.filters { padding: 1rem; }
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .8rem; align-items: end; padding: 1rem; }
+.settings-fields {
+  --settings-gap: .8rem;
+  --settings-column-width: max(11rem, calc((100% - 4 * var(--settings-gap)) / 5));
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--settings-column-width)), 1fr));
+  gap: var(--settings-gap);
+}
+.settings-fields > .field {
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  align-items: start;
+}
+.settings-fields small { font-weight: 400; }
 .filters select, .settings-fields input, .filters input { width: 100%; }
 .table-scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: .875rem; }

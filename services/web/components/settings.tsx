@@ -132,9 +132,11 @@ function ThresholdEditor({ values }: { values: Values }) {
         <Panel key={group.title} title={group.title}>
           <div className="settings-fields">
             {group.fields.map(([key, label, min, max, step]) => (
-              <label className="field" key={key}>
-                {label}
+              <div className="field" key={key}>
+                <label htmlFor={key}>{label}</label>
                 <input
+                  id={key}
+                  aria-describedby={key + "-help"}
                   required
                   type="number"
                   min={min}
@@ -146,8 +148,8 @@ function ThresholdEditor({ values }: { values: Values }) {
                     setMessage("");
                   }}
                 />
-                <small>{examples[key]}</small>
-              </label>
+                <small id={key + "-help"}>{examples[key]}</small>
+              </div>
             ))}
           </div>
         </Panel>
