@@ -1,6 +1,6 @@
 # Multi-camera demo
 
-Use a disposable demo site running the API, web and Windows inference at revision 0014. The steps below are manual browser checks. Automated tests covered the API, inference and database behavior. Browser rendering and real cameras still need separate checks.
+Use a disposable demo site running the API, web and Windows inference at schema revision `0015`. These steps are manual browser checks. Automated tests covered the API, inference and database behavior. Browser rendering and real cameras still need separate checks.
 
 ## Generate file cameras
 
@@ -236,6 +236,12 @@ CREATE TABLE retention_runs(org_id uuid REFERENCES orgs(id),at timestamptz NOT N
 
 UPDATE alembic_version SET version_num='0014' WHERE alembic_version.version_num = '0013';
 
+-- Running upgrade 0014 -> 0015
+
+ALTER TABLE departments ADD COLUMN archived BOOLEAN DEFAULT false NOT NULL;
+
+UPDATE alembic_version SET version_num='0015' WHERE alembic_version.version_num = '0014';
+
 COMMIT;
 ```
 
@@ -243,6 +249,12 @@ COMMIT;
 
 ```sql
 BEGIN;
+
+-- Running downgrade 0015 -> 0014
+
+ALTER TABLE departments DROP COLUMN archived;
+
+UPDATE alembic_version SET version_num='0014' WHERE alembic_version.version_num = '0015';
 
 -- Running downgrade 0014 -> 0013
 

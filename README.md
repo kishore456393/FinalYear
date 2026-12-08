@@ -1,12 +1,36 @@
 # Vision Monitor
-Real-time workplace activity detection platform (manager-only dashboard).
-## Manager dashboard quick start
 
-1. If `.env` is missing, run `Copy-Item .env.example .env` in PowerShell. Set your local database credentials and a random `JWT_SECRET` of at least 32 bytes. Keep the real `.env` out of Git.
-2. Before the first run, generate a setup token with `python -c "import secrets; print(secrets.token_urlsafe(32))"` and place it in your local `.env` as `SETUP_TOKEN`. Keep it private. Setup requires at least 32 characters and rejects obvious placeholder values.
-3. Open Docker Desktop and double-click `start.bat`. It starts the database, applies migrations, and launches the API and website. Follow the first-run setup link on the sign-in page. Once the first manager is created, setup closes permanently. Remove `SETUP_TOKEN` from `.env` after setup.
-4. Open [http://localhost:3000](http://localhost:3000) and sign in. On later runs, open Docker Desktop and double-click `start.bat`.
+Vision Monitor combines live camera feeds, employee face enrollment, activity alerts, and reports in a manager dashboard.
 
-The website checks your session with the API before it shows the dashboard. This version includes the navigation and sign-in flow. Employee enrollment, live video, alerts, and reports arrive in later phases.
+## First run on Windows
 
-Read AGENTS.md and docs/ first. Build order for Codex: docs/PROMPTS.md.
+Install Git, Docker Desktop, and Python 3.11. If you are setting up the multi-camera branch, clone it and open the project folder in PowerShell.
+
+```powershell
+git clone --branch feat/multi-camera https://github.com/kishore456393/FinalYear.git
+Set-Location FinalYear
+```
+
+1. Create your local configuration. Run these commands from the folder that contains `start.bat`. If you already have a local configuration, keep using it.
+
+   ```powershell
+   Copy-Item .env.example .env
+   py -3.11 -c "import secrets; print('JWT_SECRET=' + secrets.token_urlsafe(32)); print('SETUP_TOKEN=' + secrets.token_urlsafe(32))"
+   ```
+
+   In your new `.env`, replace `JWT_SECRET` and `SETUP_TOKEN` with the generated lines. Choose a local database password using letters and digits and put the same value in `POSTGRES_PASSWORD` and the password portion of `DATABASE_URL`. Keep your `.env` private. A new Docker installation creates its own database with its own manager account, employees, and camera settings.
+
+2. Install the Windows inference worker for live cameras, detection, and face enrollment.
+
+   ```powershell
+   py -3.11 -m venv services\inference\.venv
+   .\services\inference\.venv\Scripts\python.exe -m pip install -r services\inference\requirements.txt
+   ```
+
+3. Open Docker Desktop and wait until it is running. Double-click `start.bat` to build the API and website, apply database migrations, and start the services and worker.
+4. Open the dashboard, choose **First-run setup**, and enter your local `SETUP_TOKEN` to create the first manager. After setup, remove the token line from your local `.env` and sign in with the manager account. [Open the local dashboard](http://localhost:3000)
+5. To verify the installation, generate a synthetic file camera, create a department in **Cameras**, add the file camera to it, and click **Start → View Live**. [Multi-camera demo guide](docs/MULTI_CAMERA_DEMO.md)
+
+On later runs, open Docker Desktop and double-click `start.bat`.
+
+See [Architecture](docs/ARCHITECTURE.md) for how the services fit together and the [demo checklist](docs/DEMO_CHECKLIST.md) for browser checks.
