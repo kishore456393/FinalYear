@@ -28,7 +28,7 @@ Set-Location FinalYear
    ```
 
 3. Open Docker Desktop and wait until it is running. Double-click `start.bat` to build the API and website, apply database migrations, and start the services and worker.
-4. Open the dashboard, choose **First-run setup**, and enter your local `SETUP_TOKEN` to create the first manager. After setup, remove the token line from your local `.env` and sign in with the manager account. [Open the local dashboard](http://localhost:3000)
+4. Open the dashboard and choose **Create manager account**. Enter your email, choose a password with at least 15 characters, and paste your local `SETUP_TOKEN` value. After setup, sign in with the email and password you just chose, then remove the token line from your local `.env`. [Open the local dashboard](http://localhost:3000)
 5. To verify the installation, generate a synthetic file camera, create a department in **Cameras**, add the file camera to it, and click **Start → View Live**. [Multi-camera demo guide](docs/MULTI_CAMERA_DEMO.md)
 
 On later runs, open Docker Desktop and double-click `start.bat`.
