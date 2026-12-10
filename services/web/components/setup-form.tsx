@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { authPost } from "../lib/auth-browser";
 import { Button, Input } from "./ui";
 
 export function SetupForm() {
@@ -10,14 +11,20 @@ export function SetupForm() {
     event.preventDefault();
     if (busy) return;
     const data = new FormData(event.currentTarget);
+    const email = String(data.get("email") ?? "");
+    const password = String(data.get("password") ?? "");
     setBusy(true);
     try {
       const response = await fetch("/auth/setup", {
         method: "POST", credentials: "same-origin",
         headers: { "Content-Type": "application/json", "X-CSRF-Protection": "1" },
-        body: JSON.stringify({ email: data.get("email"), password: data.get("password"), token: data.get("token") }),
+        body: JSON.stringify({ email, password, token: data.get("token") }),
       });
-      if (response.status === 204) { window.location.assign("/login?setup=complete"); return; }
+      if (response.status === 204) {
+        const status = await authPost("login", { email, password });
+        window.location.replace(status === 204 ? "/" : "/login?setup=complete");
+        return;
+      }
       setNotice(response.status === 429 ? "Too many attempts. Wait a moment and try again." : response.status === 404 ? "Setup is no longer available." : "Setup failed. Check your details and try again.");
     } catch {
       setNotice("Can't reach the setup service. Try again shortly.");
