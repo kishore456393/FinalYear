@@ -23,6 +23,7 @@ class Metrics:
     reconnects: int = 0
     matches: dict[int, dict[str, float | int | None]] = field(default_factory=dict)
     rules: dict[int, dict[str, float | bool | None]] = field(default_factory=dict)
+    rules_ready: bool | None = None
 
 
 class CameraWorker:
@@ -103,7 +104,8 @@ class CameraWorker:
             if self.budget
             else Detector(self.config)
         )
-        session = Session(self.config, self.org, self.faces)
+        department = getattr(self.source, "department_id", None)
+        session = Session(self.config, self.org, self.faces, department)
         previous = 0.0
         file_fps = (
             cap.get(cv2.CAP_PROP_FPS) if self.source.source_type == "file" else None
@@ -128,7 +130,7 @@ class CameraWorker:
                         self.observations.replace(self.key, [])
                     file_index = 0
                     next_sample = 0.0
-                    session = Session(self.config, self.org, self.faces)
+                    session = Session(self.config, self.org, self.faces, department)
                     previous = 0.0
                     continue
                 raise ValueError("Stream interrupted.")
@@ -148,7 +150,6 @@ class CameraWorker:
                 start, frame, tracks, phones, rule_time=timestamp
             )
             links = {}
-            department = getattr(self.source, "department_id", None)
             if self.observations and department:
                 height, width = frame.shape[:2]
                 frame_sightings = []
@@ -181,25 +182,12 @@ class CameraWorker:
                         )
                     )
                 observations = self.observations.replace(self.key, frame_sightings)
-                eligible = {t["employee_id"]: t["name"] for t in session.templates}
+                eligible = session.identity_labels()
+                employees = set(eligible)
                 for subject in frame_sightings:
                     employee, score, review = resolve(
-                        subject, observations, start, set(eligible)
+                        subject, observations, start, employees
                     )
-                    home = next(
-                        (
-                            t.get("department_id")
-                            for t in session.templates
-                            if t["employee_id"] == employee
-                        ),
-                        None,
-                    )
-                    if (
-                        home
-                        and department != self.org
-                        and str(home) not in (str(self.org), str(department))
-                    ):
-                        employee, score, review = None, 0, True
                     links[subject.track] = {
                         "station_id": subject.station,
                         "employee_id": employee,
@@ -243,6 +231,7 @@ class CameraWorker:
                 self.metrics.frames += 1
                 self.metrics.tracks = len(tracks)
                 self.metrics.rules = session.rules.diagnostics
+                self.metrics.rules_ready = bool(session.thresholds)
                 self.metrics.matches = {
                     key: {"best_score": state.best_score, "votes": state.votes}
                     for key, state in session.ids.tracks.items()

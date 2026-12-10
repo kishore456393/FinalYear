@@ -7,7 +7,7 @@ from fastapi.responses import StreamingResponse
 from app.core.workspace import Config, Manager, ManagerDatabase, audit
 from app.repositories.cameras import get_camera
 from app.schemas.cameras import CameraInput, CameraView, MediaGrant
-from app.services.cameras import control, inventory, live, save
+from app.services.cameras import control, inventory, live, remove, save
 from app.services.departments import area
 from app.services.inference_client import call_worker
 from app.services.media import issue, verify
@@ -32,6 +32,11 @@ async def edit(
     key: UUID, data: CameraInput, db: ManagerDatabase, m: Manager, c: Config
 ) -> CameraView:
     return await save(db, m, c, data, key)
+
+
+@router.delete("/cameras/{key}", status_code=204)
+async def delete(key: UUID, db: ManagerDatabase, m: Manager) -> None:
+    await remove(db, m, key)
 
 
 @router.post("/cameras/test")

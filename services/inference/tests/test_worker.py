@@ -113,7 +113,12 @@ def test_live_identity_grace_refresh_expiry_and_revocation(
             "face_unverified_seconds": 6,
         },
         "templates": [
-            {"employee_id": "a", "name": "Fixture A", "embedding": [1, 0]},
+            {
+                "employee_id": "a",
+                "code": "EMP-01",
+                "name": "Fixture A",
+                "embedding": [1, 0],
+            },
             {"employee_id": "b", "name": "Fixture B", "embedding": [0, 1]},
         ],
     }
@@ -135,19 +140,19 @@ def test_live_identity_grace_refresh_expiry_and_revocation(
         return session.analyze(now, frame, list(tracks), None)[0]
 
     assert labels(0, track) == labels(1, track) == {}
-    assert labels(2, track) == {1: "Fixture A"}
+    assert labels(2, track) == {1: "EMP-01 - Fixture A"}
     assert labels(3) == {}
-    assert labels(4, track) == {1: "Fixture A"}
-    assert labels(5, track) == {1: "Fixture A"}
+    assert labels(4, track) == {1: "EMP-01 - Fixture A"}
+    assert labels(5, track) == {1: "EMP-01 - Fixture A"}
     vector[:] = [0, 0]
     for now in range(6, 11):
-        assert labels(now, track) == {1: "Fixture A"}
+        assert labels(now, track) == {1: "EMP-01 - Fixture A"}
     assert labels(11, track) == {}
 
     vector[:] = [1, 0]
     for now in (12, 13, 14):
         labels(now, track)
-    assert labels(15, track) == {1: "Fixture A"}
+    assert labels(15, track) == {1: "EMP-01 - Fixture A"}
     vector[:] = [0, 1]
     assert labels(17, track) == {}
     for now in (18, 19, 20):
@@ -156,3 +161,54 @@ def test_live_identity_grace_refresh_expiry_and_revocation(
     feed["templates"] = feed["templates"][:1]
     session.refresh_at = 0
     assert labels(22, track) == {}
+
+
+def test_camera_matches_only_department_and_unassigned_templates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = Settings(
+        inference_service_token=token_urlsafe(32), api_service_token=token_urlsafe(32)
+    )
+    org, department, other = uuid4(), uuid4(), uuid4()
+    faces = Faces(config)
+    monkeypatch.setattr(faces, "embed", lambda _: ([1, 0], 1.0))
+    thresholds = {"face_match_threshold": 0.35}
+    templates = [
+        {
+            "employee_id": "local",
+            "name": "Fixture",
+            "embedding": [1, 0.1],
+            "department_id": str(department),
+        },
+        {
+            "employee_id": "foreign",
+            "name": "Other",
+            "embedding": [1, 0],
+            "department_id": str(other),
+        },
+        {
+            "employee_id": "shared",
+            "name": "Shared",
+            "embedding": [0, 1],
+            "department_id": str(org),
+        },
+    ]
+    monkeypatch.setattr(
+        "worker.events.fetch_feed",
+        lambda *_: {"thresholds": thresholds, "templates": templates},
+    )
+    monkeypatch.setattr("worker.events.Rules.step", lambda *_: [])
+    session = Session(config, org, faces, department)
+    track = Track(1, (0, 0, 8, 8), [None] * 17, 0.9)
+    frame = np.zeros((8, 8, 3), dtype=np.uint8)
+    for index in range(config.identity_votes):
+        labels, _ = session.analyze(index * config.sample_seconds, frame, [track], None)
+    assert labels == {1: "Fixture"}
+    assert {item["employee_id"] for item in session.templates} == {"local", "shared"}
+
+    templates[0]["department_id"] = str(other)
+    session.refresh_at = 0
+    labels, _ = session.analyze(
+        config.identity_votes * config.sample_seconds, frame, [track], None
+    )
+    assert labels == {}

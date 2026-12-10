@@ -9,13 +9,20 @@ from app.repositories.scope import visible_areas
 
 
 async def get_camera(
-    db: AsyncSession, org: UUID, key: UUID, lock: bool = False
+    db: AsyncSession,
+    org: UUID,
+    key: UUID,
+    lock: bool = False,
+    *,
+    include_inactive: bool = False,
 ) -> Camera:
     stmt = select(Camera).where(
         Camera.org_id == org,
         Camera.id == key,
         Camera.area_id.in_(visible_areas(db, org)),
     )
+    if not include_inactive:
+        stmt = stmt.where(Camera.is_active.is_(True))
     camera = await db.scalar(stmt.with_for_update() if lock else stmt)
     if camera is None:
         raise HTTPException(404, "Camera not found.")

@@ -91,15 +91,26 @@ class Publisher:
 
 
 class Session:
-    def __init__(self, config: Settings, org: UUID, faces: Faces) -> None:
+    def __init__(
+        self, config: Settings, org: UUID, faces: Faces, department: UUID | None = None
+    ) -> None:
         self.config = config
         self.org = org
         self.faces = faces
-        self.rules = Rules()
+        self.department = department
+        self.rules = Rules(config.pose_smoothing_seconds)
         self.ids = TrackIdentities()
         self.templates = []
         self.thresholds = {}
         self.refresh_at = 0.0
+
+    def identity_labels(self) -> dict[str, str]:
+        labels = {}
+        for item in self.templates:
+            code = item.get("code")
+            name = item["name"]
+            labels[item["employee_id"]] = f"{code} - {name}" if code else name
+        return labels
 
     def analyze(
         self,
@@ -113,20 +124,28 @@ class Session:
         if now >= self.refresh_at:
             try:
                 data = fetch_feed(self.config, self.org)
+                templates = data["templates"]
+                if self.department is not None and self.department != self.org:
+                    allowed = {str(self.org), str(self.department)}
+                    templates = [
+                        item
+                        for item in templates
+                        if item.get("department_id") in allowed
+                    ]
                 if self.thresholds != data["thresholds"]:
-                    self.rules = Rules()
+                    self.rules = Rules(self.config.pose_smoothing_seconds)
                 if (
                     self.thresholds.get("face_match_threshold")
                     != data["thresholds"].get("face_match_threshold")
-                    or self.templates != data["templates"]
+                    or self.templates != templates
                 ):
                     self.ids = TrackIdentities()
-                self.templates, self.thresholds = data["templates"], data["thresholds"]
+                self.templates, self.thresholds = templates, data["thresholds"]
                 self.refresh_at = now + self.config.template_refresh_seconds
             except (httpx.HTTPError, ValueError, KeyError):
                 self.templates = []
                 self.refresh_at = now + self.config.retry_feed_seconds
-        names = {item["employee_id"]: item["name"] for item in self.templates}
+        names = self.identity_labels()
         unverified_after = self.thresholds.get("face_unverified_seconds", 15)
         self.ids.retain(
             {t.key for t in tracks},

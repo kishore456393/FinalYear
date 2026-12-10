@@ -144,6 +144,15 @@ def main() -> None:
             migrate("upgrade", "0014")
             migrate("downgrade", "0013")
             migrate("upgrade", "0014")
+            for _ in range(2):
+                migrate("upgrade", "0015")
+                if sql("SELECT count(*) FROM departments WHERE NOT archived") != "1":
+                    raise RuntimeError("Legacy department was archived")
+                sql("UPDATE departments SET archived=true")
+                if sql("SELECT count(*) FROM events") != "1":
+                    raise RuntimeError("Department archival lost recorded history")
+                migrate("downgrade", "0014")
+            migrate("upgrade", "0015")
         finally:
             compose("down")
         print("Upgrade, legacy backfill, downgrade and re-upgrade passed.")

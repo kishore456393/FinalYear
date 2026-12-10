@@ -2,22 +2,37 @@
 
 import logging
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import combinations
-from math import dist, hypot
+from math import dist, expm1, hypot
 from statistics import median
 
+from .config import DEFAULT_POSE_SMOOTHING_SECONDS
 from .vision import Track
 
 
 def motion_ratio(first: Track, second: Track) -> float:
-    height = max(1, first.box[3] - first.box[1])
+    left, top, right, bottom = first.box
+    body_size = max(1, right - left, bottom - top)
     pairs = [
-        dist(a, b) / height
+        dist(a, b) / body_size
         for a, b in zip(first.points[5:], second.points[5:])
         if a and b
     ]
     return median(pairs) if len(pairs) >= 3 else float("inf")
+
+
+def _smooth_pose(previous: Track, current: Track, weight: float) -> Track:
+    points = [
+        point
+        if before is None or point is None
+        else (
+            before[0] + (point[0] - before[0]) * weight,
+            before[1] + (point[1] - before[1]) * weight,
+        )
+        for before, point in zip(previous.points, current.points, strict=True)
+    ]
+    return replace(current, points=points)
 
 
 def resting(track: Track) -> bool:
@@ -116,7 +131,11 @@ def supported(
 
 
 class Rules:
-    def __init__(self) -> None:
+    def __init__(
+        self, pose_smoothing_seconds: float = DEFAULT_POSE_SMOOTHING_SECONDS
+    ) -> None:
+        self.pose_smoothing_seconds = pose_smoothing_seconds
+        self.smoothed_poses: dict[int, Track] = {}
         self.anchors: dict[int, Track] = {}
         self.votes: dict[int, deque[tuple[float, bool]]] = {}
         self.windows: dict[tuple[str, tuple[int, ...]], Window] = {}
@@ -146,12 +165,12 @@ class Rules:
                     "activity_timer_reset reason=%s track=%d", reason, key
                 )
                 del self.last_seen[key]
+                self.smoothed_poses.pop(key, None)
                 self.anchors.pop(key, None)
                 self.votes.pop(key, None)
             self.windows = {
                 k: w for k, w in self.windows.items() if expired.isdisjoint(k[1])
             }
-        self.last_seen.update((track.key, now) for track in tracks)
         hits = []
         still = {}
         self.diagnostics = {}
@@ -180,24 +199,42 @@ class Rules:
 
         for track in tracks:
             key = track.key
-            anchor = self.anchors.setdefault(key, track)
-            motion = motion_ratio(anchor, track)
+            pose = track
+            previous_pose = self.smoothed_poses.get(key)
+            if self.pose_smoothing_seconds and previous_pose is not None:
+                elapsed = now - self.last_seen[key]
+                weight = -expm1(-elapsed / self.pose_smoothing_seconds)
+                pose = _smooth_pose(previous_pose, track, weight)
+            self.smoothed_poses[key] = pose
+            self.last_seen[key] = now
+            anchor = self.anchors.setdefault(key, pose)
+            motion = motion_ratio(anchor, pose)
             still[key] = motion <= config["motion_ratio"]
             self.diagnostics[key] = {
                 "motion": motion if motion != float("inf") else None,
+                "motion_limit": config["motion_ratio"],
                 "phone_overlap": None,
                 "distance": None,
             }
             if not still[key]:
-                self.anchors[key] = track
+                self.anchors[key] = pose
             update("inactivity", (key,), track, still[key], "inactivity_seconds")
+            resting_pose = resting(pose)
             update(
                 "resting",
                 (key,),
                 track,
-                still[key] and resting(track),
+                still[key] and resting_pose,
                 "resting_seconds",
             )
+            self.diagnostics[key]["resting_pose"] = resting_pose
+            for activity in ("inactivity", "resting"):
+                window = self.windows[(activity, (key,))]
+                target = config[activity + "_seconds"]
+                elapsed = 0.0 if window.since is None else now - window.since
+                self.diagnostics[key][activity + "_elapsed"] = min(elapsed, target)
+                self.diagnostics[key][activity + "_target"] = target
+                self.diagnostics[key][activity + "_fired"] = window.fired
             if phones is not None:
                 votes = self.votes.setdefault(key, deque())
                 overlaps = phone_near(track, phones, config["phone_region_ratio"])

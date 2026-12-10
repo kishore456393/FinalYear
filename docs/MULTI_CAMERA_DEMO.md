@@ -1,6 +1,10 @@
 # Multi-camera demo
 
-Use a disposable demo site running the API, web and Windows inference at revision 0014. The steps below are manual browser checks. Automated tests covered the API, inference and database behavior. Browser rendering and real cameras still need separate checks.
+Use a disposable demo site running the API, web and Windows inference at schema revision `0015`. These steps are manual browser checks. Automated tests covered the API, inference and database behavior. Browser rendering and real cameras still need separate checks.
+
+## Dashboard navigation
+
+Open **Management / Cameras** to configure a department and start its cameras. Under **Monitoring / Live**, open a camera's focus view for a larger image and rule diagnostics. **Monitoring / Alerts** opens the evidence review queue. The sun or moon button changes the theme and remembers the choice in the current browser. On a phone, swipe the navigation row to reach additional sections.
 
 ## Generate file cameras
 
@@ -53,12 +57,13 @@ print(path)
 
 ## Browser walkthrough
 
-1. **Departments and access.** In Cameras, create a department with two areas. Add a file camera or edit a stopped camera and choose an area. Rename an area and delete an empty one using the confirmation dialog. Sign in as a manager restricted to another department. Check that the camera disappears and that replaying its media link is denied.
-2. **Scheduling.** Add four file cameras in the department. In Live, start the department. Watch all four frame counters advance. In Settings set the active cap to two and save. After the maintenance poll, check two live and two waiting. Stop one active camera on Cameras and verify that one waiting camera starts. Restore the cap to six.
-3. **Live and focus.** Collapse and reopen the department. Focus on a live tile. Check the larger image, diagnostic controls, keyboard focus, Escape, narrow layout and dark mode. Stop the department and verify the status of each tile.
+1. **Department setup and access.** In Cameras, select **Create department** and enter a name. From its card, select **Add new camera** and enter the source. Use **Add existing camera** to move a stopped camera from another department. Each camera belongs to one department at a time. The dashboard fills in the internal area when you add the camera. Sign in as a manager restricted to another department. Check that the cameras disappear and that replaying their media links is denied.
+2. **Scheduling.** Add four file cameras to the department. Click **Start** on its card, then open Live. Watch all four frame counters advance under the department name. In Settings set the active cap to two and save. After the maintenance poll, check two live and two waiting. Click **Stop camera** on one active camera and verify that one waiting camera starts. Restore the cap to six.
+3. **Live and focus.** Collapse and reopen an active department. Focus on a live tile. Check the larger image, diagnostic controls, keyboard focus, Escape, narrow layout and dark mode. Stop the department and verify it disappears from Live.
 4. **Fusion.** Configure two stopped single-workstation cameras with the same station ID. Generate a station ID in the first camera editor and copy the ID into the second. Point both cameras at the synthetic phone clip and start their department together. Use the Demo activity profile. Open a phone-use alert and check for two views of the activity. The synthetic upload test below separately verifies unequal proof scores and retry stability.
-5. **Regions and shifts.** Set a camera to several-workstation mode. Add a region, paste the matching station ID and adjust its normalized edges in the preview. Save and reopen. In Employees, create a synthetic consenting employee in the department, assign a shift, try an overlapping assignment and remove it. Verify that an assigned shift alone never supplies a camera identity. Use the identity fixture tests for conflicts, cross-department sightings and expiry.
-6. **Coverage and reports.** Start the department, allow two maintenance polls, stop one camera and wait two more polls. Look for the no-coverage range in Live and Reports. Select department, area, camera and dates, then inspect the exported CSV. A supporting camera should match its event. Toggles for shared FPS, minimum FPS, cap, fusion window and supporting-image retention are in Settings. Use the retention test below to exercise expiry on disposable files.
+5. **Regions and enrollment.** Set a camera to several-workstation mode. Add a region, paste the matching station ID and adjust its normalized edges in the preview. Save and reopen. In Employees, select **Add employee**, select the camera's department and use a synthetic consenting employee record to check the registration fields. Check the identity fixture tests for competing templates, cross-department sightings and expiry.
+6. **Coverage and reports.** Start the department, allow two maintenance polls, stop one camera and wait two more polls. Open Reports and check the camera's coverage gap. Select department, area, camera and dates, then inspect the exported CSV. A supporting camera should match its event. Toggles for shared FPS, minimum FPS, cap, fusion window and supporting-image retention are in Settings. Use the retention test below to exercise expiry on disposable files.
+7. **Deletion.** In Cameras, create a disposable department and add a camera. Try deleting the department with the camera attached and no destination selected. Then stop the camera, open **Delete department**, select a destination and confirm **Move and delete**. Verify that the camera appears under the destination and past alerts and coverage remain associated with the original department in Reports.
 
 ## Automated checks
 
@@ -235,6 +240,12 @@ CREATE TABLE retention_runs(org_id uuid REFERENCES orgs(id),at timestamptz NOT N
 
 UPDATE alembic_version SET version_num='0014' WHERE alembic_version.version_num = '0013';
 
+-- Running upgrade 0014 -> 0015
+
+ALTER TABLE departments ADD COLUMN archived BOOLEAN DEFAULT false NOT NULL;
+
+UPDATE alembic_version SET version_num='0015' WHERE alembic_version.version_num = '0014';
+
 COMMIT;
 ```
 
@@ -242,6 +253,12 @@ COMMIT;
 
 ```sql
 BEGIN;
+
+-- Running downgrade 0015 -> 0014
+
+ALTER TABLE departments DROP COLUMN archived;
+
+UPDATE alembic_version SET version_num='0014' WHERE alembic_version.version_num = '0015';
 
 -- Running downgrade 0014 -> 0013
 

@@ -14,9 +14,23 @@ from app.repositories.events import event, listing, supporting_view, thresholds
 from app.repositories.scope import require_site
 from app.repositories.setup import saved_org_id
 from app.schemas.cameras import MediaGrant
-from app.schemas.events import EventInput, EventView, Review, TemplateFeed, Thresholds
+from app.schemas.events import (
+    DeletedEvents,
+    EventInput,
+    EventView,
+    Review,
+    TemplateFeed,
+    Thresholds,
+)
 from app.services.coverage import Coverage, coverage
-from app.services.events import ingest, remove_event, review, seed, template_feed
+from app.services.events import (
+    ingest,
+    remove_all_events,
+    remove_event,
+    review,
+    seed,
+    template_feed,
+)
 from app.services.media import issue, verify
 
 router = APIRouter()
@@ -87,6 +101,11 @@ async def events(db: ManagerDatabase, m: Manager) -> list[EventView]:
 @router.patch("/events/{key}")
 async def update(key: UUID, data: Review, db: ManagerDatabase, m: Manager) -> EventView:
     return await review(db, m, key, data)
+
+
+@router.delete("/events")
+async def remove_all(db: ManagerDatabase, m: Manager) -> DeletedEvents:
+    return DeletedEvents(deleted=await remove_all_events(db, m))
 
 
 @router.delete("/events/{key}", status_code=204)

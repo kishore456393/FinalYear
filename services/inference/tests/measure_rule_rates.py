@@ -45,7 +45,7 @@ def main() -> None:
         writer.release()
         for fps in (10, 5, 2.5, 2):
             cap = cv2.VideoCapture(path)
-            rules = Rules()
+            rules = Rules(cfg.pose_smoothing_seconds)
             detector.pose.predictor = None
             detector.next_phone_check = 0
             next_frame = 0.0

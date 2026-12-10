@@ -1,7 +1,7 @@
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, BackgroundTasks
 
 from app.core.workspace import Config, Manager, ManagerDatabase
 from app.schemas.departments import (
@@ -15,13 +15,16 @@ from app.schemas.shifts import ShiftInput, ShiftView
 from app.services import departments as service
 from app.services import shifts
 from app.services.cameras import control_department
+from app.services.employees import refresh_worker_templates
 
 router = APIRouter()
 
 
 @router.get("/departments")
-async def tree(db: ManagerDatabase, m: Manager) -> list[DepartmentView]:
-    return await service.tree(db, m.org_id)
+async def tree(
+    db: ManagerDatabase, m: Manager, include_archived: bool = False
+) -> list[DepartmentView]:
+    return await service.tree(db, m.org_id, include_archived=include_archived)
 
 
 @router.post("/departments", status_code=201)
@@ -37,8 +40,17 @@ async def rename(
 
 
 @router.delete("/departments/{key}", status_code=204)
-async def delete(key: UUID, db: ManagerDatabase, m: Manager) -> None:
-    await service.remove(db, m, key, room=False)
+async def delete(
+    key: UUID,
+    db: ManagerDatabase,
+    m: Manager,
+    config: Config,
+    background: BackgroundTasks,
+    move_to: UUID | None = None,
+) -> None:
+    await service.archive_department(db, m, key, move_to)
+    if move_to is not None:
+        background.add_task(refresh_worker_templates, config, m.org_id)
 
 
 @router.post("/departments/{key}/areas", status_code=201)
@@ -57,7 +69,7 @@ async def rename_area(
 
 @router.delete("/areas/{key}", status_code=204)
 async def delete_area(key: UUID, db: ManagerDatabase, m: Manager) -> None:
-    await service.remove(db, m, key, room=True)
+    await service.remove_area(db, m, key)
 
 
 @router.patch("/cameras/{key}/area", status_code=204)

@@ -37,6 +37,7 @@ class Thresholds(BaseModel):
 
 class EncryptedTemplate(BaseModel):
     employee_id: UUID
+    code: str
     name: str
     ciphertext: str
 
@@ -99,6 +100,10 @@ class EventView(BaseModel):
     confidence: float
     status: Status
     synthetic: bool
+
+
+class DeletedEvents(BaseModel):
+    deleted: int
 
 
 class Review(BaseModel):

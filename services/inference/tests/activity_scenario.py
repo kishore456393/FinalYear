@@ -28,15 +28,27 @@ def scripted(case: str, session: Session, publisher: Publisher, camera: UUID) ->
         "phone_use": 5,
         "inactivity": 12,
         "resting": 10,
+        "bench_resting": 15,
+        "short_shift": 15,
         "extended_interaction": 95,
         "negative": 95,
         "far": 95,
         "brief_phone": 5,
     }[case]
     frame = np.zeros((180, 640, 3), dtype=np.uint8)
-    for tick in range(seconds * 10):
+    bench_pose = case in ("bench_resting", "short_shift")
+    fps = 2 if bench_pose else 10
+    for tick in range(seconds * fps):
         x = 20 + (tick % 10) * 10 if case == "negative" else 20
         tracks = [subject(1, x, case == "resting")]
+        if bench_pose:
+            jitter = 6 if tick % 2 else 0
+            track = tracks[0]
+            track.box = (10, 10, 170, 46)
+            track.points = [
+                (100 - p[1], p[0] - 10 + jitter) if p is not None else None
+                for p in track.points
+            ]
         if case in ("extended_interaction", "negative", "far"):
             tracks.append(
                 subject(2, x + (240 if case in ("negative", "far") else 64), False)
@@ -46,7 +58,7 @@ def scripted(case: str, session: Session, publisher: Publisher, camera: UUID) ->
         )
         phones = [[x + 7, 28, x + 14, 36]] if holding else []
         _, hits = session.analyze(
-            tick / 10, frame, tracks, phones if tick % 3 == 0 else None
+            tick / fps, frame, tracks, phones if tick % 3 == 0 else None
         )
         for hit in hits:
             publisher.offer(session.event(camera, hit), jpeg(frame))

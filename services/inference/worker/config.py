@@ -4,6 +4,7 @@ from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_POSE_SMOOTHING_SECONDS = 0.35
 
 
 class Settings(BaseSettings):
@@ -31,6 +32,9 @@ class Settings(BaseSettings):
     phone_upper_fraction: float = Field(default=0.7, gt=0, le=1)
     phone_check_seconds: float = Field(default=0.3, gt=0)
     keypoint_confidence: float = Field(default=0.45, ge=0, le=1)
+    pose_smoothing_seconds: float = Field(
+        default=DEFAULT_POSE_SMOOTHING_SECONDS, ge=0, le=2
+    )
     face_min_pixels: int = Field(default=48, ge=16)
     face_min_sharpness: float = Field(default=45, gt=0)
     face_min_confidence: float = Field(default=0.55, ge=0, le=1)

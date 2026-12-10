@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, X } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Trash2, X } from "lucide-react";
 import { api, type Employee } from "../lib/api";
 import { Badge, Empty, Modal, Notice, Skeleton } from "./workspace-ui";
 
@@ -35,6 +35,78 @@ export function useEvents() {
     refetchInterval: 2000,
   });
 }
+
+function DeleteAllAlerts({ disabled }: { disabled: boolean }) {
+  const client = useQueryClient();
+  const [confirm, setConfirm] = useState(false);
+  const deletion = useMutation({
+    mutationFn: () => api<{ deleted: number }>("events", { method: "DELETE" }),
+    onSuccess: async () => {
+      await client.cancelQueries({ queryKey: ["events"] });
+      await client.invalidateQueries({ queryKey: ["events"] });
+      setConfirm(false);
+    },
+  });
+
+  return (
+    <>
+      <button
+        className="action quiet destructive delete-all-alerts"
+        disabled={disabled || deletion.isPending}
+        onClick={() => {
+          deletion.reset();
+          setConfirm(true);
+        }}
+      >
+        <Trash2 size={16} aria-hidden="true" />
+        Delete all alerts
+      </button>
+      {deletion.isSuccess && (
+        <Notice>
+          {deletion.data.deleted === 0
+            ? "There were no alerts to delete."
+            : deletion.data.deleted === 1
+              ? "Deleted 1 alert."
+              : `Deleted ${deletion.data.deleted} alerts.`}
+        </Notice>
+      )}
+      {confirm && (
+        <Modal
+          title="Delete all alerts?"
+          close={() => {
+            if (!deletion.isPending) setConfirm(false);
+          }}
+        >
+          <div className="stack">
+            <p>
+              This removes all alerts in departments you can access from Alerts
+              and Reports, including alerts hidden by the current filters.
+            </p>
+            <p>This action cannot be undone from the dashboard.</p>
+            {deletion.error && <Notice error>{deletion.error.message}</Notice>}
+            <div className="toolbar">
+              <button
+                className="action quiet"
+                disabled={deletion.isPending}
+                onClick={() => setConfirm(false)}
+              >
+                Cancel
+              </button>
+              <button
+                className="action destructive"
+                disabled={deletion.isPending}
+                onClick={() => deletion.mutate()}
+              >
+                {deletion.isPending ? "Deleting…" : "Delete all alerts"}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
 export const dateTime = (value: string) =>
   new Date(value).toLocaleString(undefined, {
     dateStyle: "medium",
@@ -227,6 +299,7 @@ export function Alerts({ compact = false }: { compact?: boolean }) {
               <option key={s}>{s}</option>
             ))}
           </select>
+          <DeleteAllAlerts disabled={list.isPending || !list.data?.length} />
         </div>
       )}
       {list.isPending ? (
@@ -236,7 +309,7 @@ export function Alerts({ compact = false }: { compact?: boolean }) {
       ) : !all.length ? (
         <Empty>No matching alerts.</Empty>
       ) : (
-        <div className="event-list">
+        <div className={compact ? "event-list" : "event-list review-queue"}>
           {all.slice(0, compact ? 5 : limit).map((e) => (
             <article key={e.event_id}>
               {!compact && (
@@ -259,13 +332,13 @@ export function Alerts({ compact = false }: { compact?: boolean }) {
                   {e.identity} · {e.camera}
                 </p>
                 <small>{dateTime(e.rule_fired_at)}</small>
-                <div>
-                  <Badge tone={e.severity === "needs_review" ? "warn" : ""}>
-                    {e.severity === "needs_review" ? "Needs review" : "Alert"} ·{" "}
-                    {e.status}
-                  </Badge>
-                  {e.synthetic && <Badge>Demo</Badge>}
-                </div>
+              </div>
+              <div className="event-status">
+                <Badge tone={e.severity === "needs_review" ? "warn" : ""}>
+                  {e.severity === "needs_review" ? "Needs review" : "Alert"} ·{" "}
+                  {e.status}
+                </Badge>
+                {e.synthetic && <Badge>Demo</Badge>}
               </div>
               {!compact && <ReviewActions row={e} />}
             </article>

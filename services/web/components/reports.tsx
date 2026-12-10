@@ -12,7 +12,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Download } from "lucide-react";
+import { Bell, Camera, Download, ScanFace, Users, VideoOff } from "lucide-react";
 import Link from "next/link";
 import { api, type Employee } from "../lib/api";
 import {
@@ -83,7 +83,7 @@ function Chart({ title, data }: { title: string; data: Count[] }) {
               <Bar
                 dataKey="count"
                 name="Alerts"
-                fill="var(--leaf)"
+                fill="var(--accent)"
                 radius={[4, 4, 0, 0]}
                 maxBarSize={38}
                 isAnimationActive={false}
@@ -138,7 +138,7 @@ function rollup(rows: ActivityEvent[]) {
   );
 }
 export function Reports() {
-  const groups=useDepartments();
+  const groups=useDepartments(true);
   const query = useEvents();
   const [f, setFilters] = useState<Filters>(allFilters);
   const [selected, select] = useState("");
@@ -329,13 +329,13 @@ export function Overview() {
   return (
     <div className="stack">
       <div className="stats">
-        <Stat
+        <Stat icon={Users}
           label="Active employees"
           value={employees.data?.filter((e) => e.is_active).length ?? 0}
         />
-        <Stat label="Cameras online" value={online.length} />
-        <Stat label="Alerts today" value={today.length} />
-        <Stat
+        <Stat icon={Camera} label="Cameras online" value={online.length} />
+        <Stat icon={Bell} label="Alerts today" value={today.length} />
+        <Stat icon={ScanFace}
           label="Unidentified today"
           value={
             today.length
@@ -354,7 +354,7 @@ export function Overview() {
             <Feed camera={online[0]} />
           ) : (
             <div className="offline-preview">
-              <span className="lens" aria-hidden="true" />
+              <VideoOff size={26} aria-hidden="true" />
               <strong>No camera online</strong>
               <Link href="/cameras">Manage cameras</Link>
             </div>

@@ -10,7 +10,7 @@ The organization is the root record. Each organization-owned table has an `org_i
 - PostgreSQL stores manager sessions by `(org_id, id)`. Each row references `(org_id, user_id)` in `users`. It holds the current refresh token ID's SHA-256 digest, the original expiry, and a nullable revocation timestamp. Refresh updates the digest in a transaction that locks the session row. Raw tokens live only in the cookies.
 - A camera row identifies the organization-scoped camera used for events. Private camera sources use the existing encrypted source column. The browser receives a masked label. Keep source paths, URLs, and credentials out of responses and logs.
 - Store only encrypted face templates with the employee and model version. The authenticated internal API sends encrypted records only. Inference decrypts and compares in memory. When identity is unreliable, store no employee link or identity confidence and show **Unidentified**.
-- Insert events idempotently by `(org_id, id)` through authenticated REST, with evidence initially pending. Keep `snapshot_key` and `clip_key` as opaque references to redacted files on private disk. Mark evidence ready only after the file is saved. Apply the same evidence lifecycle, review states, and media audit rules below.
+- Insert events idempotently by `(org_id, id)` through authenticated REST, with evidence initially pending. Keep `snapshot_key` and `clip_key` as opaque references to private evidence files. The current demo stores annotated snapshots with visible faces. Mark evidence ready only after the file is saved. Apply the same evidence lifecycle, review states, and media audit rules below.
 
 ## Target production schema
 
@@ -63,7 +63,7 @@ CREATE TABLE audit_log (id bigserial PRIMARY KEY, org_id uuid NOT NULL REFERENCE
 - Audit targets can refer to several resource types. Validate the target's organization when writing the record. Record each signed media URL's expiry and omit the URL itself.
 ## Demo deletion
 
-Report deletion records `events.deleted_at` so a retried ingest cannot recreate the event. The event and its snapshot are inaccessible through the manager API after deletion. The private file stays subject to evidence retention.
+Single-event and bulk alert deletion record `events.deleted_at` so a retried ingest cannot recreate the event. The event and its snapshot are inaccessible through the manager API after deletion. Scheduled expiry currently removes supporting images only. Primary files can persist after dashboard deletion.
 
 Employee deletion clears event identity links and deletes the employee, consent records and face templates. Events and their snapshots are retained because snapshots do not record all people shown. Existing rows marked with `employees.deleted_at` still reserve their codes within their organization.
 
@@ -75,6 +75,7 @@ Employee deletion clears event identity links and deletes the employee, consent 
 | 0011 | Event views map source event IDs to a stable event. A unique index permits one primary view per event. Each view records its camera, recording area, snapshot key, capture time and clarity score. Legacy events receive one primary view. |
 | 0012 | Existing cameras default to single-workstation mode with a null station. Several-workstation cameras have no camera-wide station. |
 | 0013 | Camera regions store normalized rectangle coordinates and station UUIDs. Shift assignments reference an organization-scoped department and employee, a station, and a start/end time. |
+| 0015 | Departments have an archive flag. Archived departments retain their original names, access rules, and historical records. Camera setup, live controls, and new employee assignments use current departments. |
 | 0014 | Coverage periods record live or uncovered time for a camera in its recording area. Retention runs record only the organization, time and removal/failure counts. |
 
 The primary event ID survives selection of a clearer camera. Retained view IDs support replay even after a supporting snapshot expires. Empty locations can be deleted while referenced history prevents deletion. [Migration SQL](MULTI_CAMERA_DEMO.md#migration-sql)

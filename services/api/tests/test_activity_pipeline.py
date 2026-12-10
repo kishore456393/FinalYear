@@ -74,7 +74,7 @@ def run_case(
         interpreter = Path(sys.executable)
     windows = (
         {}
-        if case == "extended_interaction"
+        if case in ("extended_interaction", "short_shift")
         else {"inactivity_seconds": 10, "resting_seconds": 8, "phone_seconds": 3}
     )
     assert client.patch("/settings", json=windows).status_code == 200
@@ -131,6 +131,8 @@ def run_case(
         ("phone_use", {"phone_use": 1}),
         ("inactivity", {"inactivity": 1}),
         ("resting", {"resting": 1}),
+        ("bench_resting", {"resting": 1, "inactivity": 1}),
+        ("short_shift", {}),
         ("extended_interaction", {"extended_interaction": 1, "inactivity": 2}),
         ("negative", {}),
         ("brief_phone", {}),

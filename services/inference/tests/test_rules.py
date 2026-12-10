@@ -1,3 +1,4 @@
+import pytest
 from worker.identity import Identity, TrackIdentities, match
 from worker.rules import Rules, close, phone_near, resting
 from worker.vision import Track
@@ -36,8 +37,16 @@ def test_persistent_behavior_fires_once_and_missing_frames_reset() -> None:
     )
     assert rules.diagnostics[1] == {
         "motion": 0.0,
+        "motion_limit": 0.04,
         "phone_overlap": True,
         "distance": 0.6875,
+        "resting_pose": True,
+        "inactivity_elapsed": 2,
+        "inactivity_target": 2,
+        "inactivity_fired": True,
+        "resting_elapsed": 2,
+        "resting_target": 2,
+        "resting_fired": True,
     }
     assert not rules.step(20, [a, b], [], CONFIG, 1.5)
     assert not rules.step(21, [], [], CONFIG, 1.5)
@@ -55,6 +64,59 @@ def test_crossing_moving_upright_and_distant_phones() -> None:
     assert not close(person(1, 0), person(2, 300), 1.0)
     no_pose = Track(1, (0, 0, 20, 30), [None] * 17, 0.8)
     assert not any(rules.step(t, [no_pose], [], CONFIG, 2) for t in range(10, 15))
+
+
+@pytest.mark.parametrize("fps", [2, 5, 10])
+def test_resting_and_inactivity_tolerate_brief_keypoint_jitter(fps: int) -> None:
+    rules = Rules()
+    config = {**CONFIG, "motion_ratio": 0.045}
+    baseline = person(1, 40)
+    hits = []
+    for frame in range(4 * fps):
+        track = person(1, 40 + (4 if frame % 2 else 0))
+        track.box = baseline.box
+        hits.extend(rules.step(frame / fps, [track], None, config, 3))
+    assert [hit.activity for hit in hits] == ["inactivity", "resting"]
+
+
+@pytest.mark.parametrize("fps", [2, 5, 10])
+def test_sustained_movement_and_missing_pose_prevent_stillness_alerts(fps: int) -> None:
+    rules = Rules()
+    for frame in range(4 * fps):
+        track = person(1, round(40 + 20 * frame / fps))
+        assert not rules.step(frame / fps, [track], None, CONFIG, 3)
+
+    track.points = [None] * 17
+    assert not rules.step(4, [track], None, CONFIG, 3)
+    assert rules.diagnostics[1]["motion"] is None
+
+
+@pytest.mark.parametrize("fps", [2, 5])
+def test_lying_down_with_small_pose_shifts_alerts_in_demo(fps: int) -> None:
+    config = {
+        **CONFIG,
+        "motion_ratio": 0.045,
+        "inactivity_seconds": 10,
+        "resting_seconds": 8,
+    }
+    baseline = person(1, 40)
+    rules = Rules()
+    fired = {}
+    for frame in range(15 * fps):
+        now = frame / fps
+        jitter = 6 if frame % 2 else 0
+        track = Track(
+            1,
+            (10, 20, 170, 56),
+            [
+                (100 - point[1], point[0] - 20 + jitter) if point else None
+                for point in baseline.points
+            ],
+            0.9,
+        )
+        for hit in rules.step(now, [track], None, config, 3):
+            fired[hit.activity] = now
+    assert fired == {"resting": 8, "inactivity": 10}
 
 
 def test_identity_vote_conflict_loss_revocation_and_ambiguity() -> None:

@@ -203,7 +203,7 @@ class Detector:
         return tracks, phones
 
 
-def annotate(frame: Frame, tracks: list[Track], names: dict[int, str] | None) -> Frame:
+def annotate(frame: Frame, tracks: list[Track], labels: dict[int, str] | None) -> Frame:
     output = frame.copy()
     for track in tracks:
         x, y, r, b = track.box
@@ -211,12 +211,17 @@ def annotate(frame: Frame, tracks: list[Track], names: dict[int, str] | None) ->
         for point in track.points:
             if point:
                 cv2.circle(output, tuple(map(int, point)), 3, (76, 190, 248), -1)
+        label = (
+            labels.get(track.key, f"#{track.key} Unidentified")
+            if labels is not None
+            else f"#{track.key}"
+        )
+        (width, _), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.48, 1)
+        left = min(max(0, x), max(0, output.shape[1] - width))
         cv2.putText(
             output,
-            f"#{track.key} {names.get(track.key, 'Unidentified')}"
-            if names is not None
-            else f"#{track.key}",
-            (max(0, x), max(18, y - 5)),
+            label,
+            (left, max(18, y - 5)),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.48,
             (255, 255, 255),

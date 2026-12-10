@@ -6,6 +6,8 @@
 
 Managers can delete one report event with `DELETE /events/{id}`. A successful request returns 204, audits the deletion and invalidates access through previously issued snapshot links.
 
+The Alerts page uses `DELETE /events` to delete every alert in the manager’s accessible departments, including alerts outside the current filters. It returns `{"deleted": 24}` with the number deleted, or zero if there are no alerts in scope. It records a bulk deletion audit entry and revokes access to the deleted alerts and their snapshot links.
+
 In the demo, managers can edit employees with `PATCH /employees/{id}` and delete them with `DELETE /employees/{id}`. Delete returns 204, removes the employee, consent history and face templates, and clears employee references on events so reports show Unidentified. Both routes enforce organization scope and browser write checks.
 
 Employee responses include saved capture poses and quality scores. `DELETE /employees/{id}/enroll/{pose}` removes one capture and requests an inference refresh. Use the existing enrollment POST to capture that pose again. The browser displays pose placeholders because enrollment photos are discarded.
@@ -32,11 +34,11 @@ Use the session, pagination, and authorization rules below. Managers can list an
 |---|---|
 | Employees and enrollment | `GET/POST /employees`, `POST /employees/{id}/consent`, enrollment and enrollment status, and consent withdrawal are manager routes in demo mode. Accept bounded camera captures or uploads and check consent before processing and saving. |
 | Inference templates | An authenticated internal REST route returns encrypted templates plus version, expiry, and required metadata for active, consenting employees in the assigned organization. It checks camera assignment. Only inference can read the feed. Decryption and matching happen in inference memory. |
-| Event ingest and evidence | Inference uses authenticated internal REST to post events and attach redacted evidence. The API scopes the credential to the assigned organization and camera, checks that any employee link is still eligible, and saves one row per stable event ID. Objects on private disk use opaque keys. |
+| Event ingest and evidence | Inference uses authenticated internal REST to post events and attach an annotated snapshot. The API scopes the credential to the assigned organization and camera, checks that any employee link is still eligible, and saves one row per stable event ID. Objects on private disk use opaque keys. |
 | Events and alerts | The Live Alerts page polls `GET /events` every 2 seconds for committed events. Use an addition cursor that can catch late-arriving events and page through a backlog. Keep date, employee, activity, and status filters for reports. The report CSV uses the same filters and escapes formula-like values. |
 | Event review | A manager can confirm or reject through `PATCH /events/{id}`. Record the actor, time, and change. New extended-interaction events display **Needs review**. |
-| Live view | The existing live URL flow issues an audited, signed API URL. The API authorizes the manager and forwards private, redacted MJPEG bytes from inference to the dashboard `<img>`. End access by expiry and stop playback if renewal fails. Use synthetic frames pending redaction and approval. |
-| Evidence playback | The existing evidence URL flow checks the signature, expiry, current manager session, organization, and availability. Serve redacted files from private disk with private, no-store caching. |
+| Live view | The existing live URL flow issues an audited, signed API URL. The API authorizes the manager and forwards private, annotated MJPEG bytes from inference to the dashboard `<img>`. End access by expiry and stop playback if renewal fails. The closed-area demo shows visible faces. |
+| Evidence playback | The existing evidence URL flow checks the signature, expiry, current manager session, organization, and availability. Serve snapshots from private disk with private, no-store caching. |
 | Readiness | `GET /ready` checks PostgreSQL in demo mode. Redis readiness, MinIO storage, and SSE alerts belong to the target production design. |
 
 See the [demo architecture and decisions](ARCHITECTURE.md#demo-mode).
@@ -79,16 +81,17 @@ The `/health` and `/ready` probes use the status responses shown above, includin
 
 Enrollment accepts a bounded upload, checks consent, and hands it to an API background worker. The worker uses the shared `ml/face` module and checks consent again before saving. The public API returns enrollment status and never returns photos or embeddings.
 
-An authenticated internal inference endpoint supplies a versioned set of encrypted templates for active, consenting employees in the worker's assigned organization. It checks the worker's camera assignment. The response contains the encrypted templates and only the metadata needed to decrypt and match them. Inference decrypts and matches locally in memory. The internal endpoint is unavailable to browser users.
+An authenticated internal inference endpoint supplies encrypted templates for active, consenting employees in the worker's assigned organization. It includes each employee's internal ID, registered employee code, name, and department assignment so the worker can match and label live tracks. Inference decrypts and matches locally in memory. The internal endpoint is unavailable to browser users.
 
 ## Multi-camera manager routes
 
 | Method and path | Behavior |
 |---|---|
-| GET /departments | Visible departments with nested areas |
-| POST /departments, PATCH or DELETE /departments/{id} | Create, rename or remove an empty department |
+| GET /departments | Visible current departments with nested areas. Reports can request `?include_archived=true` under the same department access rules. |
+| POST /departments, PATCH or DELETE /departments/{id} | Create, rename or archive a department. DELETE accepts an optional `move_to` department UUID to transfer its stopped cameras and employees before archiving. Both departments must be accessible. Archived names remain reserved and their history remains available. |
 | POST /departments/{id}/areas, PATCH or DELETE /areas/{id} | Manage rooms |
 | PATCH /cameras/{id}/area | Move a stopped camera to an accessible area |
+| DELETE /cameras/{id} | Remove a stopped camera from setup and revoke its live access. Keep its historical records. Returns 409 while running. |
 | POST /departments/{id}/start or /stop | Per-camera results for a department command |
 | GET or POST /departments/{id}/roster, DELETE /departments/{id}/roster/{shift} | List, add or remove shift hints |
 | POST /events/views/{id}/evidence-url | Issue a session-bound link to an available individual view |

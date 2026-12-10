@@ -24,7 +24,12 @@ from app.models import (
 )
 from app.repositories.cameras import get_camera
 from app.repositories.departments import employee_department
-from app.repositories.events import event, listing, thresholds
+from app.repositories.events import (
+    event,
+    listing,
+    soft_delete_visible_events,
+    thresholds,
+)
 from app.schemas.events import (
     EncryptedTemplate,
     EventInput,
@@ -38,7 +43,7 @@ from app.services.employees import eligible
 
 async def template_feed(db: AsyncSession, org: UUID) -> TemplateFeed:
     stmt = (
-        select(FaceEmbedding, Employee.name, Employee.department_id)
+        select(FaceEmbedding, Employee.name, Employee.code, Employee.department_id)
         .join(
             Employee,
             (Employee.org_id == FaceEmbedding.org_id)
@@ -61,14 +66,15 @@ async def template_feed(db: AsyncSession, org: UUID) -> TemplateFeed:
     templates = [
         EncryptedTemplate(
             employee_id=face.employee_id,
+            code=code,
             name=name,
             ciphertext=face.ciphertext.decode("ascii"),
         )
-        for face, name, _ in records
+        for face, name, code, _ in records
     ]
     return TemplateFeed(
         org_id=org,
-        departments={face.employee_id: dep for face, _, dep in records},
+        departments={face.employee_id: dep for face, _, _, dep in records},
         templates=templates,
         thresholds=await thresholds(db, org),
     )
@@ -102,7 +108,7 @@ async def ingest(
     await db.scalar(
         select(Organization.id).where(Organization.id == org).with_for_update()
     )
-    camera = await get_camera(db, org, data.camera_id, True)
+    camera = await get_camera(db, org, data.camera_id, True, include_inactive=synthetic)
     existing = await db.get(EventCameraView, (org, data.event_id))
     if existing:
         if existing.camera_id != camera.id:
@@ -271,6 +277,12 @@ async def remove_event(db: AsyncSession, manager: ManagerIdentity, key: UUID) ->
     row = await event(db, manager.org_id, key, True)
     row.deleted_at = datetime.now(UTC)
     audit(db, manager, "event.delete", key)
+
+
+async def remove_all_events(db: AsyncSession, manager: ManagerIdentity) -> int:
+    deleted = await soft_delete_visible_events(db, manager.org_id, datetime.now(UTC))
+    audit(db, manager, "event.delete_all")
+    return deleted
 
 
 def synthetic_snapshot(index: int) -> bytes:

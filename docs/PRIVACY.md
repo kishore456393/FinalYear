@@ -33,3 +33,5 @@ Keep cleanup records limited to the information needed to finish or replay the r
 Only enrolled, consenting employees may enter the monitored area. The same closed-site policy applies to every camera angle. Cross-camera evidence stays within the recording department. Keep station rectangles accurate and review conflicting names before making decisions. A roster records a planned shift only.
 
 Supporting images expire after 30 days by default. The scheduled job clears their private files and snapshot references while retaining view IDs for replay safety. The primary image has a separate lifecycle. Coverage records contain camera identifiers, areas, timestamps and availability. An uncovered interval supplies no evidence about employee activity.
+
+**Current implementation.** Withdrawal clears templates and event identity links. Previously captured faces can still be visible in historical snapshots accessible to managers. Immediate media blocking and durable file deletion in the table above are outstanding requirements. See the [security review](SECURITY.md#security-audit-of-c79d340).

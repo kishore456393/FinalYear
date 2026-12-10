@@ -43,6 +43,7 @@ class Department(Base):
     org_id: Mapped[UUID] = mapped_column(ForeignKey("orgs.id"), primary_key=True)
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     name: Mapped[str] = mapped_column(Text)
+    archived: Mapped[bool] = mapped_column(Boolean, server_default=false())
 
 
 class Area(Base):

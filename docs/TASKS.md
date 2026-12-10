@@ -2,6 +2,14 @@
 
 ## In progress
 
+- Cameras now sets up one department at a time. Managers can add a new camera or move a stopped camera, then start detection for the department and watch its feeds in Live.
+- Cameras supports confirmed deletion of stopped cameras and archives departments after their cameras and employees are removed or reassigned. Live shows active departments. Employees uses the original registration and enrollment screen.
+- Camera identity matching uses the camera department and Unassigned employees. Department deletion can transfer stopped cameras and employees to a selected department before archiving.
+- The inference worker smooths brief keypoint jumps before measuring stillness and resting posture. Sustained movement, missing pose evidence, and expired tracks still interrupt the rules.
+- Stillness uses the longer side of the person’s box, including when they are lying down. The Live rule overlay shows active inactivity and resting timers for each track.
+- Live boxes show the registered employee code and name on direct matches and on unambiguous same-department, same-station views that borrow the match.
+- The README documents fresh Windows setup from GitHub. The browser checklist covers schema revision 0015, department setup and deletion, and department-scoped employee enrollment.
+
 - Multi-camera M1?M7 implemented on feat/multi-camera. Disposable migration and synthetic checks passed. The browser walkthrough and real-world evaluation are pending. See [Multi-camera demo](MULTI_CAMERA_DEMO.md).
 
 - Employee deletion releases the code and unlinks retained events. The edit drawer manages individual captures by pose and quality. Removal and profile edits request an inference refresh.
@@ -108,3 +116,11 @@ After the demo, use the [target production design](ARCHITECTURE.md#target-produc
 - Activity timing presets, short-gap retention and upper-body phone detection implemented. Verify alerts on labelled recordings.
 
 - Added a configurable face re-verification timeout for stable track labels.
+
+- Redesigned the nine dashboard and access screens with shared light and dark themes. Added contrast checks for action, status and body text.
+
+- Added an audited Delete all alerts action with confirmation on the Alerts page. The action uses the manager's department access and applies across alert filters.
+
+- Removed the coverage gaps panel from Live. Camera uptime and gaps are available in Reports.
+
+- Reviewed the multi-camera branch security controls and reconciled the demo documentation. Outstanding evidence lifecycle work is listed in the [security review](SECURITY.md#security-audit-of-c79d340).
