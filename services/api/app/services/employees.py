@@ -80,6 +80,11 @@ async def withdraw(db: AsyncSession, row: Employee, now: datetime) -> None:
         .values(employee_id=None, identity_confidence=None)
     )
     await db.execute(
+        update(ActivityEvent)
+        .where(ActivityEvent.org_id == row.org_id, ActivityEvent.partner_id == row.id)
+        .values(partner_id=None)
+    )
+    await db.execute(
         delete(FaceEmbedding).where(
             FaceEmbedding.org_id == row.org_id, FaceEmbedding.employee_id == row.id
         )

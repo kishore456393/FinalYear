@@ -23,14 +23,14 @@ controlled demo with fictional data until the following decisions are verified.
 
 | Owner | Action | Evidence for approval |
 |---|---|---|
-| Privacy lead | Define lifetimes for primary images, events, secondary views, exports and backups. The scheduled job covers secondary images only. | Approved policy and a disposable expiry and restore test. |
+| Privacy lead | Define lifetimes for primary images, events, secondary views, exports and backups. Primary image expiry is opt-in. Event metadata, backups and exports still need a retention policy. | Approved policy and a disposable expiry and restore test. |
 | Infrastructure | Separate cameras and worker from public traffic. Limit worker access to required hosts and use authenticated TLS across network boundaries. | Approved network diagram, firewall configuration and certificate renewal plan. |
 | API team | Plan versioned encryption with record context for stored face templates. Preserve authorized access to existing records during migration. | Tested migration, rollback and key recovery using synthetic records. |
 | Inference team | Confirm removal of withdrawn identities on every active camera, including when a refresh fails. | Timed evidence for removal from overlays and future events. |
 | Operations | Protect secrets, restrict access by department, review access grants and keep credentials and face data out of logs. | Signed access review, redacted logs and rotation procedure. |
 | Release owner | Review dependency and secret checks, update approved images, verify backups and prepare incident contacts. | Current CI results, restore rehearsal and escalation contact list. |
 
-## Feature priorities after the safety checks
+## Follow-up measurements for the monitoring release
 
 1. Camera setup feedback. Show aggregate counts of small, blurred or missing
    faces. Store no extra crops. Compare the share of usable samples before

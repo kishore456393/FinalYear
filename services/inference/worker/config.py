@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     pose_smoothing_seconds: float = Field(
         default=DEFAULT_POSE_SMOOTHING_SECONDS, ge=0, le=2
     )
+    quality_window_samples: int = Field(default=60, ge=1, le=600)
     face_min_pixels: int = Field(default=48, ge=16)
     face_min_sharpness: float = Field(default=45, gt=0)
     face_min_confidence: float = Field(default=0.55, ge=0, le=1)

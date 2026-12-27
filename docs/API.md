@@ -107,3 +107,22 @@ budget is MAX_IMAGE_BYTES plus EVENT_OVERHEAD_BYTES (defaults 4 MiB plus 64 KiB)
 The image itself remains limited to MAX_IMAGE_BYTES. Oversized requests get HTTP
 413. Configure an equivalent limit at the ingress layer and allow for concurrent
 requests when sizing memory. The existing worker treats 413 as a permanent error.
+
+## Monitoring and review (0016)
+
+- GET /cameras adds face_quality counts, references_ready, frame_age_seconds,
+  reconnects, stale, cpu_percent and ram_percent. Existing FPS, latency and
+  reserved GPU memory remain available. Quality is a rolling aggregate of
+  QUALITY_WINDOW_SAMPLES face attempts (default 60).
+- POST /internal/events accepts optional threshold_seconds and partner_id.
+  The latter is restricted to extended_interaction. The employee must be
+  eligible and in the camera department or permitted site pool. Withdrawal
+  clears both employee and partner links. GET /events includes partner_identity,
+  threshold_seconds and rejection_reason. Missing historical values are null.
+- PATCH /events/{key} accepts rejection_reason with rejected status. Supported
+  values are wrong_activity, wrong_person, duplicate and insufficient_evidence.
+- GET and PATCH /settings include primary_retention_days (0 through 3650).
+  Zero disables primary cleanup. Preserve the full settings object on save.
+  Primary media grants and retrieval check the availability of the primary view.
+- GET /settings/audit returns up to 100 recent organization actions to site-wide
+  managers only. Each row includes at, action, user_id and target_id.

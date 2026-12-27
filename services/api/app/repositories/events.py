@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import ActivityEvent as Event
 from app.models import Area, Camera, Department, Employee, EventCameraView, RuleSettings
-from app.repositories.scope import visible_areas
+from app.repositories.scope import scope, visible_areas
 from app.schemas.events import EventView, EvidenceView, Thresholds
 
 
@@ -53,6 +53,16 @@ async def listing(
         q.order_by(Event.rule_fired_at.desc(), Event.event_id.desc())
     )
     records = rows.all()
+    partner_ids = {row.partner_id for row, _, _ in records if row.partner_id}
+    partners: dict[UUID, str] = {}
+    if partner_ids:
+        query = select(Employee.id, Employee.name).where(
+            Employee.org_id == org, Employee.id.in_(partner_ids)
+        )
+        allowed = scope(db)
+        if allowed is not None:
+            query = query.where(Employee.department_id.in_(allowed))
+        partners = {k: v for k, v in await db.execute(query)}
     views: dict[UUID, list[EvidenceView]] = {}
     view_query = (
         select(EventCameraView, Camera.name, Area, Department)
@@ -90,11 +100,12 @@ async def listing(
         )
     return [
         EventView(
+            partner_identity=partners.get(row.partner_id),
             views=views.get(row.event_id, []),
             **{
                 k: getattr(row, k)
                 for k in EventView.model_fields
-                if k not in {"identity", "camera", "views"}
+                if k not in {"identity", "camera", "views", "partner_identity"}
             },
             camera=camera,
             identity=name or "Unidentified",
@@ -113,6 +124,21 @@ async def soft_delete_visible_events(
         .execution_options(synchronize_session=False)
     )
     return result.rowcount
+
+
+async def primary_snapshot(db: AsyncSession, org: UUID, key: UUID) -> Event:
+    row = await event(db, org, key)
+    available = await db.scalar(
+        select(EventCameraView.snapshot_key).where(
+            EventCameraView.org_id == org,
+            EventCameraView.event_id == key,
+            EventCameraView.is_primary,
+            EventCameraView.area_id.in_(visible_areas(db, org)),
+        )
+    )
+    if not available or available != row.snapshot_key:
+        raise HTTPException(404, "Snapshot unavailable.")
+    return row
 
 
 async def supporting_view(db: AsyncSession, org: UUID, key: UUID) -> EventCameraView:

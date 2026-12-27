@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 Activity = Literal["phone_use", "inactivity", "resting", "extended_interaction"]
+Reason = Literal["wrong_activity", "wrong_person", "duplicate", "insufficient_evidence"]
 Status = Literal["new", "confirmed", "rejected"]
 
 
@@ -17,6 +18,7 @@ class Thresholds(BaseModel):
     shared_fps: int = Field(default=10, ge=1, le=15)
     minimum_camera_fps: int = Field(default=2, ge=1, le=15)
     active_camera_cap: int = Field(default=6, ge=1, le=64)
+    primary_retention_days: int = Field(default=0, ge=0, le=3650)
     retention_days: int = Field(default=30, ge=1, le=3650)
     fusion_window_seconds: float = Field(default=5, ge=0, le=60)
     motion_ratio: float = Field(default=0.045, ge=0.005, le=0.5)
@@ -50,6 +52,8 @@ class TemplateFeed(BaseModel):
 
 
 class EventInput(BaseModel):
+    partner_id: UUID | None = None
+    threshold_seconds: float | None = Field(default=None, gt=0, le=3600)
     needs_review: bool = False
     clarity_score: float = Field(default=0, ge=0, le=1)
     station_id: UUID | None = None
@@ -66,6 +70,8 @@ class EventInput(BaseModel):
 
     @model_validator(mode="after")
     def time_order(self) -> "EventInput":
+        if self.partner_id and self.activity != "extended_interaction":
+            raise ValueError("Only interaction events have partners.")
         if self.started_at > self.ended_at or self.ended_at > self.rule_fired_at:
             raise ValueError("Invalid time range.")
         return self
@@ -85,6 +91,9 @@ class EvidenceView(BaseModel):
 
 
 class EventView(BaseModel):
+    partner_identity: str | None = None
+    threshold_seconds: float | None = None
+    rejection_reason: Reason | None = None
     views: list[EvidenceView] = Field(default_factory=list)
     event_id: UUID
     camera_id: UUID
@@ -106,13 +115,23 @@ class DeletedEvents(BaseModel):
     deleted: int
 
 
+class AuditEntry(BaseModel):
+    at: datetime
+    action: str
+    user_id: UUID
+    target_id: UUID | None
+
+
 class Review(BaseModel):
+    rejection_reason: Reason | None = None
     model_config = ConfigDict(extra="forbid")
     status: Literal["confirmed", "rejected"] | None = None
     employee_id: UUID | None = None
 
     @model_validator(mode="after")
     def has_action(self) -> "Review":
+        if self.rejection_reason and self.status != "rejected":
+            raise ValueError("Reason requires rejection.")
         if self.status is None and "employee_id" not in self.model_fields_set:
             raise ValueError("No review action supplied.")
         return self

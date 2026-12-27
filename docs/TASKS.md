@@ -2,6 +2,8 @@
 
 ## In progress
 
+- [Monitoring and review](MONITORING.md) adds face quality, camera health, worker performance, rule explanations, second participants, rejection feedback, optional primary image expiry and recent audit history. Verify migration 0016 in staging.
+
 - Added an event request size limit before form parsing and dashboard browser policies. Verify the [deployment checklist](DEPLOYMENT_REVIEW.md) in staging before a shared rollout.
 
 - Cameras now sets up one department at a time. Managers can add a new camera or move a stopped camera, then start detection for the department and watch its feeds in Live.

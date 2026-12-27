@@ -1,4 +1,5 @@
 "use client";
+import { reasons, explain } from "../lib/monitoring";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Trash2, X } from "lucide-react";
@@ -12,6 +13,9 @@ export const activities: Record<string, string> = {
   extended_interaction: "Extended interaction",
 };
 export type ActivityEvent = {
+  partner_identity?: string | null;
+  threshold_seconds?: number | null;
+  rejection_reason?: string | null;
   views?: {department_id:string;department:string;area_id:string;area:string;camera_id:string;view_id:string;camera:string;is_primary:boolean;available:boolean}[];
   event_id: string;
   camera_id: string;
@@ -113,7 +117,9 @@ export const dateTime = (value: string) =>
     timeStyle: "short",
   });
 export function Snapshot({ row, thumbnail = false, viewId }: { row: ActivityEvent; thumbnail?: boolean; viewId?:string }) {
+  const expired = !viewId && row.views?.some(v => v.is_primary && !v.available);
   const grant = useQuery({
+    enabled: !expired,
     queryKey: ["snapshot", row.event_id, viewId ?? row.camera_id],
     queryFn: () =>
       api<{ url: string }>("events/" + (viewId ? "views/"+viewId : row.event_id) + "/evidence-url", {
@@ -122,6 +128,7 @@ export function Snapshot({ row, thumbnail = false, viewId }: { row: ActivityEven
     staleTime: 0,
     refetchOnMount: "always",
   });
+  if (expired) return <span>Snapshot expired</span>;
   return grant.error ? (
     <span>Snapshot unavailable</span>
   ) : grant.data ? (
@@ -151,6 +158,7 @@ export function ReviewActions({
     queryFn: () => api<Employee[]>("employees"),
     enabled: full,
   });
+  const [reason,setReason] = useState(row.rejection_reason ?? "");
   const [selection, setSelection] = useState(row.employee_id ?? "");
   async function update(change: object) {
     setBusy(true);
@@ -173,6 +181,12 @@ export function ReviewActions({
   }
   return (
     <>
+      {full && <label className="field">Rejection reason (optional)
+        <select value={reason} onChange={e=>setReason(e.target.value)}>
+          <option value="">No reason selected</option>
+          {Object.entries(reasons).map(([key,text])=><option key={key} value={key}>{text}</option>)}
+        </select>
+      </label>}
       <div className="review-actions">
         <button
           disabled={busy || row.status === "confirmed"}
@@ -182,8 +196,8 @@ export function ReviewActions({
           Confirm
         </button>
         <button
-          disabled={busy || row.status === "rejected"}
-          onClick={() => update({ status: "rejected" })}
+          disabled={busy || (row.status === "rejected" && (!full || reason === (row.rejection_reason ?? "")))}
+          onClick={() => update({ status: "rejected", rejection_reason: reason || null })}
         >
           <X size={14} />
           Reject
@@ -239,8 +253,11 @@ export function EventDetail({
           {row.severity === "needs_review" ? "Needs review" : "Alert"} ·{" "}
           {row.status}
         </Badge>
+        <section><h3>Why this alert fired</h3><p>{explain(row)}</p></section>
+        {row.rejection_reason && <p>Rejected · {reasons[row.rejection_reason]}</p>}
         <dl>
           {Object.entries({
+            ...(row.activity === "extended_interaction" ? {"Second participant": row.partner_identity ?? "Unidentified"} : {}),
             Employee: row.identity,
             Camera: row.camera,
             Started: dateTime(row.started_at),
@@ -256,7 +273,7 @@ export function EventDetail({
             </div>
           ))}
         </dl>
-        <ReviewActions full row={row} />
+        <ReviewActions key={row.event_id} full row={row} />
       </div>
     </Modal>
   );
@@ -265,12 +282,13 @@ export function Alerts({ compact = false }: { compact?: boolean }) {
   const list = useEvents();
   const [activity, setActivity] = useState("");
   const [status, setStatus] = useState(compact ? "new" : "");
+  const [feedback, setFeedback] = useState("");
   const [limit, setLimit] = useState(12);
   const [selected, setSelected] = useState("");
   const all = (list.data ?? []).filter(
     (e) =>
       (!activity || activity === e.activity) &&
-      (!status || status === e.status),
+      (!status || status === e.status) && (!feedback || feedback === e.rejection_reason),
   );
   const current = list.data?.find((e) => e.event_id === selected);
   return (
@@ -289,10 +307,15 @@ export function Alerts({ compact = false }: { compact?: boolean }) {
               </option>
             ))}
           </select>
+          <select aria-label="Filter rejection reason" value={feedback}
+            onChange={e => {setFeedback(e.target.value); if (e.target.value) setStatus("rejected");}}>
+            <option value="">All rejection reasons</option>
+            {Object.entries(reasons).map(([key,text]) => <option key={key} value={key}>{text}</option>)}
+          </select>
           <select
             aria-label="Filter status"
             value={status}
-            onChange={(e) => setStatus(e.target.value)}
+            onChange={(e) => { setStatus(e.target.value); if (e.target.value !== "rejected") setFeedback(""); }}
           >
             <option value="">All statuses</option>
             {["new", "confirmed", "rejected"].map((s) => (

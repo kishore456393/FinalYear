@@ -99,3 +99,23 @@ def test_retention_expires_only_supporting_evidence(
             )
 
     asyncio.run(check())
+    assert (
+        client.patch("/settings", json={"primary_retention_days": 30}).status_code
+        == 200
+    )
+
+    async def expire_primary() -> None:
+        async with client.app.state.database_sessions.begin() as db:
+            primary = await db.get(EventCameraView, (m.org_id, UUID(event["event_id"])))
+            file = cfg.evidence_dir / primary.snapshot_key
+            await retention(db, m.org_id, cfg, now + timedelta(days=2))
+            assert not file.exists() and primary.snapshot_key is None
+
+    asyncio.run(expire_primary())
+    saved = next(
+        r for r in client.get("/events").json() if r["event_id"] == event["event_id"]
+    )
+    assert not saved["views"][0]["available"]
+    assert (
+        client.post("/events/" + saved["event_id"] + "/evidence-url").status_code == 404
+    )

@@ -4,10 +4,10 @@ Vision Monitor combines live camera feeds, employee face enrollment, activity al
 
 ## First run on Windows
 
-Install Git, Docker Desktop, and Python 3.11. If you are setting up the multi-camera branch, clone it and open the project folder in PowerShell.
+Install Git, Docker Desktop, and Python 3.11. Clone the monitoring branch and open it in PowerShell. See the [eight-feature walkthrough](docs/MONITORING.md) for existing installations.
 
 ```powershell
-git clone --branch feat/multi-camera https://github.com/kishore456393/FinalYear.git
+git clone --branch feat/monitoring-and-review https://github.com/kishore456393/FinalYear.git
 Set-Location FinalYear
 ```
 

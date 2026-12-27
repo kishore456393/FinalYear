@@ -1,3 +1,4 @@
+from collections import Counter
 from dataclasses import dataclass, field
 from threading import Condition, Event, Lock, Thread
 from time import monotonic
@@ -21,6 +22,8 @@ class Metrics:
     tracks: int = 0
     frames: int = 0
     reconnects: int = 0
+    face_quality: dict[str, int] = field(default_factory=dict)
+    references_ready: bool = False
     matches: dict[int, dict[str, float | int | None]] = field(default_factory=dict)
     rules: dict[int, dict[str, float | bool | None]] = field(default_factory=dict)
     rules_ready: bool | None = None
@@ -219,6 +222,11 @@ class CameraWorker:
                     event = session.event(self.key, hit)
                     if links:
                         event.update(links[hit.track.key])
+                        if hit.partner_id in links:
+                            event["partner_id"] = links[hit.partner_id]["employee_id"]
+                            event["needs_review"] |= links[hit.partner_id][
+                                "needs_review"
+                            ]
                     self.publisher.offer(event, snapshot)
             elapsed = monotonic() - start
             with self.changed:
@@ -232,6 +240,8 @@ class CameraWorker:
                 self.metrics.tracks = len(tracks)
                 self.metrics.rules = session.rules.diagnostics
                 self.metrics.rules_ready = bool(session.thresholds)
+                self.metrics.face_quality = dict(Counter(session.quality))
+                self.metrics.references_ready = bool(session.templates)
                 self.metrics.matches = {
                     key: {"best_score": state.best_score, "votes": state.votes}
                     for key, state in session.ids.tracks.items()

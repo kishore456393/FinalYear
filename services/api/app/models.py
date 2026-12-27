@@ -255,6 +255,11 @@ class ActivityEvent(Base):
         ForeignKeyConstraint(
             ["org_id", "employee_id"], ["employees.org_id", "employees.id"]
         ),
+        ForeignKeyConstraint(
+            ["org_id", "partner_id"],
+            ["employees.org_id", "employees.id"],
+            name="fk_event_partner",
+        ),
         CheckConstraint(
             "activity IN ('phone_use','inactivity','resting','extended_interaction')"
         ),
@@ -267,6 +272,9 @@ class ActivityEvent(Base):
     recorded_area_id: Mapped[UUID]
     camera_id: Mapped[UUID]
     employee_id: Mapped[UUID | None]
+    partner_id: Mapped[UUID | None]
+    threshold_seconds: Mapped[float | None]
+    rejection_reason: Mapped[str | None]
     identity_confidence: Mapped[float | None]
     activity: Mapped[str]
     severity: Mapped[str]

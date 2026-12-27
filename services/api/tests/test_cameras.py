@@ -37,13 +37,27 @@ def test_camera_inventory_returns_live_rule_timers(
     response = httpx.Response(
         200,
         json={
-            "cameras": {camera["id"]: {"rules_ready": True, "rules": {"1": diagnostic}}}
+            "cameras": {
+                camera["id"]: {
+                    "rules_ready": True,
+                    "rules": {"1": diagnostic},
+                    "status": "online",
+                    "frame_age_seconds": 80,
+                    "cpu_percent": 17,
+                    "ram_percent": 51,
+                    "reconnects": 2,
+                    "face_quality": {"small": 5, "usable": 3},
+                }
+            }
         },
     )
     monkeypatch.setattr(
         "app.services.cameras.call_worker", AsyncMock(return_value=response)
     )
     row = client.get("/cameras").json()[0]
+    assert row["stale"] and row["reconnects"] == 2
+    assert row["cpu_percent"] == 17 and row["ram_percent"] == 51
+    assert row["face_quality"]["small"] == 5 and row["face_quality"]["usable"] == 3
     assert row["rules_ready"] is True
     assert row["rules"]["1"] == diagnostic
 

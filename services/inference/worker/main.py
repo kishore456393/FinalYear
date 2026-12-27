@@ -7,6 +7,7 @@ from time import monotonic
 from uuid import UUID
 
 import httpx
+import psutil
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -84,11 +85,17 @@ def create_app(config: Settings | None = None) -> FastAPI:
 
     @app.get("/metrics")
     def metrics() -> dict:
+        cpu = psutil.cpu_percent()
+        ram = psutil.virtual_memory().percent
         return {
             "cameras": {
                 str(camera.key): {
                     **asdict(camera.metrics),
-                    "frame_age_seconds": monotonic() - camera.frame_time,
+                    "cpu_percent": cpu,
+                    "ram_percent": ram,
+                    "frame_age_seconds": monotonic() - camera.frame_time
+                    if camera.frame_time
+                    else None,
                 }
                 for camera in cameras.snapshots()
             }

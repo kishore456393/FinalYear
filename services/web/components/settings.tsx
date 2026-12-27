@@ -1,4 +1,5 @@
 "use client";
+import { AuditHistory } from "./monitoring";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { activityProfiles, selectedProfile } from "../lib/activity-profiles";
@@ -10,6 +11,7 @@ const examples: Record<string, string> = {
   shared_fps:"Frames processed each second across active cameras. For example, 10 gives four cameras 2.5 FPS each.",
   minimum_camera_fps:"Minimum target for each active camera. For example, six cameras at 2 FPS target 12 FPS total.",
   active_camera_cap:"Maximum cameras processed together. For example, with a cap of 6, camera 7 waits.",
+  primary_retention_days:"Zero keeps primary images indefinitely. A positive number permanently deletes older primary images at the next scheduled cleanup. Event metadata stays available.",
   retention_days:"Days to keep supporting snapshots. For example, 30 keeps supporting images for one month.",
   fusion_window_seconds:"Maximum start-time difference when combining views. For example, 5 joins matching events within five seconds.",
   inactivity_seconds: "How long someone must stay still. For example, 60 requires a full minute.",
@@ -35,7 +37,7 @@ type Field = [
 const groups: { title: string; fields: Field[] }[] = [
   {
     title:"Camera processing and evidence",
-    fields:[["shared_fps","Shared FPS budget",1,15,1],["minimum_camera_fps","Minimum FPS per camera",1,15,1],["active_camera_cap","Active camera cap",1,64,1],["fusion_window_seconds","Fusion window (seconds)",0,60,1],["retention_days","Supporting snapshot retention (days)",1,3650,1]]
+    fields:[["shared_fps","Shared FPS budget",1,15,1],["minimum_camera_fps","Minimum FPS per camera",1,15,1],["active_camera_cap","Active camera cap",1,64,1],["fusion_window_seconds","Fusion window (seconds)",0,60,1],["retention_days","Supporting snapshot retention (days)",1,3650,1],["primary_retention_days","Primary snapshot retention (days)",0,3650,1]]
   },{
     title: "Activity windows",
     fields: [
@@ -93,6 +95,8 @@ function ThresholdEditor({ values }: { values: Values }) {
       );
       return;
     }
+    if (draft.primary_retention_days > 0 && draft.primary_retention_days !== values.primary_retention_days &&
+        !window.confirm("Permanently delete primary snapshots older than " + draft.primary_retention_days + " days during scheduled cleanup? This includes existing images.")) return;
     setBusy(true);
     try {
       const saved = await api<Values>("settings", {
@@ -210,6 +214,7 @@ export function SettingsPage() {
       ) : (
         <ThresholdEditor values={query.data!} />
       )}
+      <AuditHistory />
       <Panel title="Demo data">
         <p>
           Populate the workspace with labelled synthetic events and generated
