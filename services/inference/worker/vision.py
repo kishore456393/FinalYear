@@ -76,7 +76,7 @@ def jpeg(frame: Frame) -> bytes:
 
 
 def decode_image(data: bytes, config: Settings) -> Frame:
-    with Image.open(BytesIO(data)) as image:
+    with Image.open(BytesIO(data), formats=("JPEG", "PNG")) as image:
         if (
             image.format not in {"JPEG", "PNG"}
             or image.width * image.height > config.max_image_pixels
