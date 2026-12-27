@@ -98,3 +98,12 @@ An authenticated internal inference endpoint supplies encrypted templates for ac
 | GET /reports/coverage | Per-camera, per-recording-area durations and uncovered ranges; optional start/end timestamps with UTC offsets |
 
 Camera create/edit accepts mode, station_id and regions. Regions specify station_id, left, top, right and bottom in fractional image coordinates. GET /events includes ordered views with the primary first. Reports filter and export these views in the browser. GET/PATCH /settings includes shared_fps, minimum_camera_fps, active_camera_cap, fusion_window_seconds and retention_days. The maintenance poll applies the saved budget to the worker. Signed live grants also support tile=true on the media request.
+
+### Worker event body budget
+
+Authenticated POST /internal/events accepts one event field and one JPEG. The API
+checks the declared and streamed request size before multipart parsing. The total
+budget is MAX_IMAGE_BYTES plus EVENT_OVERHEAD_BYTES (defaults 4 MiB plus 64 KiB).
+The image itself remains limited to MAX_IMAGE_BYTES. Oversized requests get HTTP
+413. Configure an equivalent limit at the ingress layer and allow for concurrent
+requests when sizing memory. The existing worker treats 413 as a permanent error.

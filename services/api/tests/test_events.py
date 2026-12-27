@@ -293,3 +293,16 @@ def test_camera_modes_control_fusion(
         r["severity"] == "needs_review" for r in rows if r["camera_id"] == cameras[1]
     )
     assert send(cameras[0], employee) == send(cameras[1], employee)
+
+
+def test_event_body_limit_before_form_parsing(
+    workspace: tuple[TestClient, ManagerIdentity, ManagerIdentity],
+) -> None:
+    client, _, _ = workspace
+    config = client.app.state.config
+    headers = {"X-Service-Token": config.api_service_token.get_secret_value()}
+    limit = config.max_image_bytes + config.event_overhead_bytes
+    for content in (b"x" * (limit + 1), iter([b"x" * limit, b"x"])):
+        response = client.post("/internal/events", headers=headers, content=content)
+        assert response.status_code == 413
+    assert client.get("/events").json() == []

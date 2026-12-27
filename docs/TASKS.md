@@ -2,6 +2,8 @@
 
 ## In progress
 
+- Added an event request size limit before form parsing and dashboard browser policies. Verify the [deployment checklist](DEPLOYMENT_REVIEW.md) in staging before a shared rollout.
+
 - Cameras now sets up one department at a time. Managers can add a new camera or move a stopped camera, then start detection for the department and watch its feeds in Live.
 - Cameras supports confirmed deletion of stopped cameras and archives departments after their cameras and employees are removed or reassigned. Live shows active departments. Employees uses the original registration and enrollment screen.
 - Camera identity matching uses the camera department and Unassigned employees. Department deletion can transfer stopped cameras and employees to a selected department before archiving.

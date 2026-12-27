@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import AwareDatetime, ValidationError
 from starlette.datastructures import UploadFile
+from starlette.types import Message
 
 from app.core.workspace import Config, Database, Manager, ManagerDatabase, audit
 from app.models import RuleSettings
@@ -70,11 +71,38 @@ async def embeddings(db: Database, org: WorkerOrg) -> TemplateFeed:
     return await template_feed(db, org)
 
 
+async def bounded_event(request: Request, limit: int) -> Request:
+    """Check the envelope before the multipart parser can create temporary files."""
+    length = request.headers.get("content-length")
+    if length is not None:
+        try:
+            size = int(length)
+        except ValueError:
+            raise HTTPException(400, "Invalid content length.") from None
+        if size < 0:
+            raise HTTPException(400, "Invalid content length.")
+        if size > limit:
+            raise HTTPException(413, "Event too large.")
+    data = bytearray()
+    async for chunk in request.stream():
+        if len(data) + len(chunk) > limit:
+            raise HTTPException(413, "Event too large.")
+        data.extend(chunk)
+
+    async def receive_body() -> Message:
+        body = bytes(data)
+        data.clear()
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    return Request(request.scope, receive_body)
+
+
 @router.post("/internal/events")
 async def receive(
     request: Request, db: Database, c: Config, org: WorkerOrg
 ) -> dict[str, UUID]:
-    async with request.form(
+    envelope = await bounded_event(request, c.max_image_bytes + c.event_overhead_bytes)
+    async with envelope.form(
         max_fields=1, max_files=1, max_part_size=c.max_image_bytes
     ) as form:
         try:
