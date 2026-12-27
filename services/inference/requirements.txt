@@ -37,7 +37,8 @@ onnxruntime==1.32.0
 opencv-python==5.1.0.95
 opentelemetry-api==1.45.2
 packaging==26.4
-pillow==13.0.0
+# Upstream fix for CVE-2026-137940 pending a stable release.
+pillow @ https://github.com/python-pillow/Pillow/archive/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08.tar.gz#sha256=df52016021bf423b62e56a09d5feb303d3ff429c320df4b2dbe7dff6bff25e05
 pluggy==1.7.0
 polars==2.2.0
 polars-runtime-32==2.2.0

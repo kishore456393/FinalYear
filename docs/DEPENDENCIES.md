@@ -20,3 +20,32 @@ At review time PyPI listed no patched release. Keep monitoring the advisory.
 When a compatible fixed version is available, update the inference pin, run
 the full dependency audit and rerun the image-format tests and model replay
 before deployment.
+
+## Temporary Pillow source pin after run 55
+
+The inference requirements now use the [maintainers' fix](https://github.com/python-pillow/Pillow/commit/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08)
+for CVE-2026-137940. Pip checks the SHA-256 of the source archive before
+compiling it. The inference test checks the installed version and archive hash
+because multiple development snapshots can share version 13.1.0.dev0.
+Keep the JPEG and PNG restriction in place.
+
+On Windows x64 install Visual Studio 2022 Build Tools with Desktop development
+with C++, the Windows SDK and a standalone [vcpkg checkout](https://learn.microsoft.com/vcpkg/get_started/get-started).
+Run bootstrap-vcpkg.bat and add its directory to PATH. Follow step 2 of
+the README in PowerShell. For an existing environment skip venv creation
+and rerun the install with the two library variables set. Allow time for
+compilation. On Ubuntu install build-essential, Python development headers,
+libjpeg-dev and zlib1g-dev before installing requirements.
+
+PyPI cannot look up this development version. Supplement the regular audit
+with an OSV check of the installed version. Version checks alone cannot
+establish the safety of a particular source revision.
+
+```powershell
+python -m pip list --format=freeze | Select-String "^pillow==" | Set-Content -Encoding ascii "$env:TEMP\pillow.txt"
+pip-audit -s osv --no-deps --disable-pip -r "$env:TEMP\pillow.txt"
+```
+
+Switch back to a fixed PyPI wheel as soon as one is released. Remove the
+temporary source assertion and native build steps at that point. Rerun the
+audits, inference tests and model replay before deployment.

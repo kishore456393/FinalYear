@@ -23,6 +23,11 @@ Set-Location FinalYear
 2. Install the Windows inference worker for live cameras, detection, and face enrollment.
 
    ```powershell
+   # Build the patched Pillow dependency with the Visual Studio C++ tools
+   # and vcpkg. See docs/DEPENDENCIES.md for prerequisites.
+   vcpkg install --classic libjpeg-turbo:x64-windows-static-md zlib:x64-windows-static-md
+   $env:JPEG_ROOT = Join-Path (Split-Path (Get-Command vcpkg.exe).Source) 'installed\x64-windows-static-md'
+   $env:ZLIB_ROOT = $env:JPEG_ROOT
    py -3.11 -m venv services\inference\.venv
    .\services\inference\.venv\Scripts\python.exe -m pip install -r services\inference\requirements.txt
    ```
