@@ -75,13 +75,20 @@ async def retention(db: AsyncSession, org: UUID, c: Settings, now: datetime) -> 
     )
     if previous and (now - utc(previous)).total_seconds() < c.retention_job_seconds:
         return
-    cutoff = now - timedelta(days=(await thresholds(db, org)).retention_days)
+    policy = await thresholds(db, org)
+    expired = (~EventCameraView.is_primary) & (
+        EventCameraView.captured_at < now - timedelta(days=policy.retention_days)
+    )
+    if policy.primary_retention_days:
+        expired |= EventCameraView.is_primary & (
+            EventCameraView.captured_at
+            < now - timedelta(days=policy.primary_retention_days)
+        )
     old = (
         select(EventCameraView)
         .where(
             EventCameraView.org_id == org,
-            ~EventCameraView.is_primary,
-            EventCameraView.captured_at < cutoff,
+            expired,
             EventCameraView.snapshot_key.is_not(None),
         )
         .with_for_update()
@@ -144,8 +151,8 @@ async def monitor(factory: async_sessionmaker[AsyncSession], c: Settings) -> Non
                         item = stats.get(str(camera.id), {})
                         live = (
                             item.get("status") == "online"
-                            and item.get("frame_age_seconds", float("inf"))
-                            <= c.coverage_poll_seconds * 2
+                            and item.get("frame_age_seconds") is not None
+                            and item["frame_age_seconds"] <= c.coverage_poll_seconds * 2
                         )
                         await observe(
                             db, camera, live, now, c.coverage_poll_seconds * 2

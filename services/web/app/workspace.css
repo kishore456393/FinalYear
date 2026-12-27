@@ -190,3 +190,9 @@ dt, .chart details, .panel small, .event-list p, .event-list small { color: var(
   .breadcrumb { gap: .35rem; }
   .dialog { padding: 1rem; }
 }
+
+.monitor-table { overflow: auto; max-height: 24rem; margin-top: .8rem; }
+.monitor-table table { width: 100%; border-collapse: collapse; white-space: nowrap; font-size: .85rem; }
+.monitor-table :is(td, th) { padding: .65rem .8rem; text-align: left; border-bottom: 1px solid var(--stroke); }
+.feed summary { cursor: pointer; }
+.feed details p { margin: .5rem 0; line-height: 1.5; color: #d3deef; }

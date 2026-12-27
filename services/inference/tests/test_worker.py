@@ -212,3 +212,43 @@ def test_camera_matches_only_department_and_unassigned_templates(
         config.identity_votes * config.sample_seconds, frame, [track], None
     )
     assert labels == {}
+
+
+def test_quality_counts_and_partner_event(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from test_rules import CONFIG
+    from worker.rules import Trigger
+
+    settings = Settings(
+        inference_service_token=token_urlsafe(32),
+        api_service_token=token_urlsafe(32),
+        quality_window_samples=2,
+    )
+    faces = Faces(settings)
+    sample = SimpleNamespace(
+        bbox=(0, 0, 20, 20), det_score=0.9, normed_embedding=np.array([1, 0])
+    )
+    found = [sample]
+    monkeypatch.setitem(
+        faces.__dict__, "analyzer", SimpleNamespace(get=lambda _: found)
+    )
+    session = Session(settings, uuid4(), faces)
+    session.refresh_at = float("inf")
+    session.templates = [{"employee_id": "p", "name": "Example", "embedding": [1, 0]}]
+    session.thresholds = {**CONFIG, "face_match_threshold": 0.35}
+    frame = np.zeros((80, 80, 3), dtype=np.uint8)
+    track = Track(1, (0, 0, 80, 80), [None] * 17, 0.9)
+    session.analyze(0, frame, [track], None)
+    assert list(session.quality) == ["small"]
+    sample.bbox = (0, 0, 72, 72)
+    session.analyze(1, frame, [track], None)
+    found.clear()
+    other = Track(2, (0, 0, 80, 80), [None] * 17, 0.9)
+    session.analyze(2, frame, [track], None)
+    assert list(session.quality) == ["blurred", "missing"]
+    session.analyze(3, frame, [track, other], None)
+    session.ids.tracks[2].employee = "p"
+    payload = session.event(uuid4(), Trigger("extended_interaction", track, 90, 2))
+    assert payload["employee_id"] is None and payload["partner_id"] == "p"
+    assert payload["threshold_seconds"] == CONFIG["interaction_seconds"]

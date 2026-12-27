@@ -76,13 +76,19 @@ def jpeg(frame: Frame) -> bytes:
 
 
 def decode_image(data: bytes, config: Settings) -> Frame:
-    with Image.open(BytesIO(data)) as image:
+    with Image.open(BytesIO(data), formats=("JPEG", "PNG")) as image:
         if (
             image.format not in {"JPEG", "PNG"}
             or image.width * image.height > config.max_image_pixels
         ):
             raise ValueError("Unsupported image.")
         return cv2.cvtColor(np.asarray(image.convert("RGB")), cv2.COLOR_RGB2BGR)
+
+
+class FaceRejected(ValueError):
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__("Face quality too low.")
 
 
 class Faces:
@@ -107,18 +113,17 @@ class Faces:
         with self.lock:
             faces = self.analyzer.get(frame)
         if len(faces) != 1:
-            raise ValueError("One face required.")
+            raise FaceRejected("multiple" if faces else "missing")
         face = faces[0]
         x, y, right, bottom = map(int, face.bbox)
         crop = frame[max(0, y) : bottom, max(0, x) : right]
         quality = float(face.det_score)
-        if (
-            crop.size == 0
-            or min(crop.shape[:2]) < self.config.face_min_pixels
-            or quality < self.config.face_min_confidence
-            or cv2.Laplacian(crop, cv2.CV_64F).var() < self.config.face_min_sharpness
-        ):
-            raise ValueError("Face quality too low.")
+        if crop.size == 0 or min(crop.shape[:2]) < self.config.face_min_pixels:
+            raise FaceRejected("small")
+        if quality < self.config.face_min_confidence:
+            raise FaceRejected("uncertain")
+        if cv2.Laplacian(crop, cv2.CV_64F).var() < self.config.face_min_sharpness:
+            raise FaceRejected("blurred")
         return face.normed_embedding.tolist(), quality
 
 

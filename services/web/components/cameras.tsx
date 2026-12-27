@@ -1,4 +1,6 @@
 "use client";
+import { CameraHealth, QualityCheck } from "./monitoring";
+import type { Quality } from "../lib/monitoring";
 import { useQuery } from "@tanstack/react-query";
 import { Camera as CameraIcon, Plus, Radio, ChevronDown } from "lucide-react";
 import Link from "next/link";
@@ -23,6 +25,13 @@ type RuleDiagnostic = {
   resting_fired?: boolean | null;
 };
 export type Camera = {
+  face_quality?: Quality;
+  stale?: boolean;
+  references_ready?: boolean;
+  cpu_percent?: number | null;
+  ram_percent?: number | null;
+  reconnects?: number;
+  frame_age_seconds?: number | null;
   regions:Region[];
   area_id: string;
   mode: 'single' | 'several';
@@ -516,6 +525,7 @@ export function Feed({ camera, debug = false, tile = false, focused = false }: {
       ) : (
         <Skeleton />
       )}
+      {debug && <QualityCheck camera={camera} />}
       {debug && (
         <details>
           <summary>Face match diagnostics</summary>
@@ -557,6 +567,7 @@ export function Live() {
     .filter(group => group.cameras.some(cameraIsActive));
   return <div className="stack">
     {message && <Notice error>{message}</Notice>}
+    {list.data.length > 0 && <CameraHealth cameras={list.data} />}
     {!activeDepartments.length && <Empty>No active departments. Start cameras on the Cameras page.</Empty>}
     {activeDepartments.map(({ department: d, cameras }) => {
       const live = cameras.filter(c=>c.status==="online").length;
@@ -574,7 +585,7 @@ export function Live() {
           {isOpen && <div className="feed-grid">{cameras.map(c => <article className="feed-tile" key={c.id}>
                   {c.status === "online" ? <>
                     <Feed camera={c} tile={cameras.length > 1} debug={cameras.length === 1}/>
-                    <div className="toolbar"><Badge tone="ok">Live</Badge><button className="action quiet" onClick={()=>setFocus(c.id)}>Focus on {c.name}</button></div>
+                    <div className="toolbar"><Badge tone={c.stale ? "warn" : "ok"}>{c.stale ? "Stalled" : "Live"}</Badge><button className="action quiet" onClick={()=>setFocus(c.id)}>Focus on {c.name}</button></div>
                   </> : <div className="camera-heading"><strong>{c.name}</strong><Badge>{c.status==="unavailable"?"error":c.status}</Badge></div>}
             </article>)}</div>}
         </div>

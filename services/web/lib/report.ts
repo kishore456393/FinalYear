@@ -83,7 +83,7 @@ export function exportCsv(events: ActivityEvent[]) {
     "Status",
     "Detection confidence",
     "Identity similarity",
-    "Synthetic","Department","Area","Camera count","Primary camera",
+    "Synthetic","Department","Area","Camera count","Primary camera","Second participant","Threshold seconds","Rejection reason",
   ];
   const data = events.map((e) => [
     e.event_id,
@@ -97,7 +97,7 @@ export function exportCsv(events: ActivityEvent[]) {
     e.status,
     String(e.confidence),
     String(e.identity_confidence ?? ""),
-    String(e.synthetic),e.views?.[0]?.department ?? "",e.views?.[0]?.area ?? "",String(e.views?.length || 1),e.camera,
+    String(e.synthetic),e.views?.[0]?.department ?? "",e.views?.[0]?.area ?? "",String(e.views?.length || 1),e.camera,e.partner_identity ?? "",String(e.threshold_seconds ?? ""),e.rejection_reason ?? "",
   ]);
   return (
     [header, ...data].map((row) => row.map(csvCell).join(",")).join("\r\n") +

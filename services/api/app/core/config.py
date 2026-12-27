@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     inference_service_token: SecretStr | None = Field(default=None, min_length=32)
     api_service_token: SecretStr | None = Field(default=None, min_length=32)
     embedding_encryption_key: SecretStr | None = None
+    event_overhead_bytes: int = Field(default=65_536, ge=1024, le=1_048_576)
     max_image_bytes: int = Field(default=4_194_304, ge=1024)
     auth_access_ttl_min: int = Field(default=10, ge=1, le=10)
     auth_refresh_ttl_hours: int = Field(default=8, ge=1, le=8)

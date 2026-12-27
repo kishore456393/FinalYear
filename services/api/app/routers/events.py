@@ -6,15 +6,23 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import AwareDatetime, ValidationError
+from sqlalchemy import select
 from starlette.datastructures import UploadFile
+from starlette.types import Message
 
 from app.core.workspace import Config, Database, Manager, ManagerDatabase, audit
-from app.models import RuleSettings
-from app.repositories.events import event, listing, supporting_view, thresholds
+from app.models import AuditLog, RuleSettings
+from app.repositories.events import (
+    listing,
+    primary_snapshot,
+    supporting_view,
+    thresholds,
+)
 from app.repositories.scope import require_site
 from app.repositories.setup import saved_org_id
 from app.schemas.cameras import MediaGrant
 from app.schemas.events import (
+    AuditEntry,
     DeletedEvents,
     EventInput,
     EventView,
@@ -36,6 +44,18 @@ from app.services.media import issue, verify
 router = APIRouter()
 
 
+@router.get("/settings/audit")
+async def audit_history(db: ManagerDatabase, m: Manager) -> list[AuditEntry]:
+    require_site(db)
+    rows = await db.scalars(
+        select(AuditLog)
+        .where(AuditLog.org_id == m.org_id)
+        .order_by(AuditLog.at.desc(), AuditLog.id.desc())
+        .limit(100)
+    )
+    return [AuditEntry.model_validate(row, from_attributes=True) for row in rows]
+
+
 @router.get("/settings")
 async def settings(db: ManagerDatabase, m: Manager) -> Thresholds:
     return await thresholds(db, m.org_id)
@@ -44,6 +64,9 @@ async def settings(db: ManagerDatabase, m: Manager) -> Thresholds:
 @router.patch("/settings")
 async def configure(data: Thresholds, db: ManagerDatabase, m: Manager) -> Thresholds:
     require_site(db)
+    previous = await thresholds(db, m.org_id)
+    if previous.primary_retention_days != data.primary_retention_days:
+        audit(db, m, f"retention.primary.{data.primary_retention_days}")
     await db.merge(RuleSettings(org_id=m.org_id, thresholds=data.model_dump()))
     audit(db, m, "settings.update")
     return data
@@ -70,11 +93,38 @@ async def embeddings(db: Database, org: WorkerOrg) -> TemplateFeed:
     return await template_feed(db, org)
 
 
+async def bounded_event(request: Request, limit: int) -> Request:
+    """Check the envelope before the multipart parser can create temporary files."""
+    length = request.headers.get("content-length")
+    if length is not None:
+        try:
+            size = int(length)
+        except ValueError:
+            raise HTTPException(400, "Invalid content length.") from None
+        if size < 0:
+            raise HTTPException(400, "Invalid content length.")
+        if size > limit:
+            raise HTTPException(413, "Event too large.")
+    data = bytearray()
+    async for chunk in request.stream():
+        if len(data) + len(chunk) > limit:
+            raise HTTPException(413, "Event too large.")
+        data.extend(chunk)
+
+    async def receive_body() -> Message:
+        body = bytes(data)
+        data.clear()
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    return Request(request.scope, receive_body)
+
+
 @router.post("/internal/events")
 async def receive(
     request: Request, db: Database, c: Config, org: WorkerOrg
 ) -> dict[str, UUID]:
-    async with request.form(
+    envelope = await bounded_event(request, c.max_image_bytes + c.event_overhead_bytes)
+    async with envelope.form(
         max_fields=1, max_files=1, max_part_size=c.max_image_bytes
     ) as form:
         try:
@@ -115,7 +165,7 @@ async def remove(key: UUID, db: ManagerDatabase, m: Manager) -> None:
 
 @router.post("/events/{key}/evidence-url")
 async def evidence(key: UUID, db: ManagerDatabase, m: Manager, c: Config) -> MediaGrant:
-    await event(db, m.org_id, key)
+    await primary_snapshot(db, m.org_id, key)
     return issue(db, m, c, "snapshot", key)
 
 
@@ -123,7 +173,7 @@ async def evidence(key: UUID, db: ManagerDatabase, m: Manager, c: Config) -> Med
 async def snapshot(
     key: UUID, ticket: str, db: ManagerDatabase, m: Manager, c: Config
 ) -> FileResponse:
-    row = await event(db, m.org_id, key)
+    row = await primary_snapshot(db, m.org_id, key)
     verify(m, c, "snapshot", key, ticket)
     path = c.evidence_dir / row.snapshot_key
     if not path.is_file():

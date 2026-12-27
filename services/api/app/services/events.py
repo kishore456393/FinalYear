@@ -132,6 +132,19 @@ async def ingest(
             if error.status_code != 409:
                 raise
             employee_id = None
+    partner_id = data.partner_id
+    if partner_id:
+        try:
+            partner = await eligible(db, org, partner_id, lock=True)
+            if partner_id == employee_id or (
+                room.department_id != org
+                and partner.department_id not in (org, room.department_id)
+            ):
+                partner_id = None
+        except HTTPException as exc:
+            if exc.status_code not in (404, 409):
+                raise
+            partner_id = None
     key = f"{org}/{data.event_id}." + ("png" if synthetic else "jpg")
     window = (await thresholds(db, org)).fusion_window_seconds
     station = (
@@ -169,6 +182,8 @@ async def ingest(
         )
         if station and employee_id:
             subject = subject | (ActivityEvent.employee_id.is_(None) & same_station)
+        if data.activity == "extended_interaction":
+            subject = subject & (ActivityEvent.partner_id == partner_id)
         candidates = (
             select(ActivityEvent)
             .join(
@@ -199,12 +214,14 @@ async def ingest(
             **data.model_dump(
                 exclude={
                     "employee_id",
+                    "partner_id",
                     "identity_confidence",
                     "station_id",
                     "clarity_score",
                     "needs_review",
                 }
             ),
+            partner_id=partner_id,
             employee_id=employee_id,
             identity_confidence=data.identity_confidence if employee_id else None,
             org_id=org,
@@ -265,7 +282,10 @@ async def review(
     row = await event(db, m.org_id, key, True)
     if data.status:
         row.status = data.status
+        row.rejection_reason = data.rejection_reason
     if "employee_id" in data.model_fields_set:
+        if data.employee_id and row.partner_id == data.employee_id:
+            raise HTTPException(422, "The two participants must differ.")
         row.employee_id = data.employee_id
         row.identity_confidence = None
     audit(db, m, "event.review." + row.status, key)

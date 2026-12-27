@@ -13,9 +13,14 @@ jobs:
           (cd services/api && pytest -q)
           pip-audit -r services/api/requirements.txt
           if [ -f services/inference/requirements.txt ]; then
+            sudo apt-get update
+            sudo apt-get install -y libjpeg-dev zlib1g-dev
             pip install -r services/inference/requirements.txt
             (cd services/inference && pytest -q)
             pip-audit -r services/inference/requirements.txt
+            # PyPI cannot audit the patched Pillow source build. Check its version via OSV.
+            python -c 'import PIL; print("pillow==" + PIL.__version__)' > "$RUNNER_TEMP/pillow.txt"
+            pip-audit -s osv --no-deps --disable-pip -r "$RUNNER_TEMP/pillow.txt"
           fi
   frontend:
     runs-on: ubuntu-latest

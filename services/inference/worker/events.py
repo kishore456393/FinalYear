@@ -1,5 +1,6 @@
 import json
 import struct
+from collections import deque
 from datetime import UTC, datetime, timedelta
 from queue import Empty, Full, Queue
 from threading import Event, Thread
@@ -12,7 +13,7 @@ from .config import Settings
 from .identity import Identity, TrackIdentities, match
 from .proof import Proof, clarity, intersection
 from .rules import Rules, Trigger
-from .vision import Faces, Frame, Track
+from .vision import FaceRejected, Faces, Frame, Track
 
 
 def headers(config: Settings) -> dict[str, str]:
@@ -102,6 +103,7 @@ class Session:
         self.ids = TrackIdentities()
         self.templates = []
         self.thresholds = {}
+        self.quality: deque[str] = deque(maxlen=config.quality_window_samples)
         self.refresh_at = 0.0
 
     def identity_labels(self) -> dict[str, str]:
@@ -145,6 +147,8 @@ class Session:
             except (httpx.HTTPError, ValueError, KeyError):
                 self.templates = []
                 self.refresh_at = now + self.config.retry_feed_seconds
+        if not self.templates:
+            self.quality.clear()
         names = self.identity_labels()
         unverified_after = self.thresholds.get("face_unverified_seconds", 15)
         self.ids.retain(
@@ -160,19 +164,24 @@ class Session:
                 state = self.ids.tracks[track.key] = Identity(last_seen=now)
             if self.templates and now >= state.next_sample:
                 key, score = None, 0.0
+                outcome = "missing"
                 x, y, r, b = track.box
                 try:
                     crop = frame[max(y, 0) : max(b, 0), max(x, 0) : max(r, 0)]
                     if crop.size:
                         vector, _ = self.faces.embed(crop)
+                        outcome = "usable"
                         key, score = match(
                             vector,
                             self.templates,
                             self.thresholds["face_match_threshold"],
                             self.config.match_margin,
                         )
+                except FaceRejected as exc:
+                    outcome = exc.reason
                 except (ValueError, RuntimeError, OSError):
-                    pass
+                    outcome = "error"
+                self.quality.append(outcome)
                 state.observe(key, score, self.config.identity_votes)
                 if key and state.employee == key:
                     state.last_confirmed = now
@@ -233,8 +242,17 @@ class Session:
 
     def event(self, camera: UUID, hit: Trigger) -> dict:
         fired = datetime.now(UTC)
+        partner = (
+            self.ids.tracks.get(hit.partner_id) if hit.partner_id is not None else None
+        )
+        timer = {
+            "phone_use": "phone_seconds",
+            "extended_interaction": "interaction_seconds",
+        }.get(hit.activity, hit.activity + "_seconds")
         identity = self.ids.tracks[hit.track.key]
         return {
+            "partner_id": partner.employee if partner else None,
+            "threshold_seconds": self.thresholds.get(timer),
             "event_id": str(uuid4()),
             "camera_id": str(camera),
             "employee_id": identity.employee,

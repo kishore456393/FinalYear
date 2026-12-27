@@ -2,6 +2,11 @@
 
 ## In progress
 
+- Replace the [temporary patched Pillow source build](DEPENDENCIES.md#temporary-pillow-source-pin-after-run-55) with a fixed stable wheel when available.
+- [Monitoring and review](MONITORING.md) adds face quality, camera health, worker performance, rule explanations, second participants, rejection feedback, optional primary image expiry and recent audit history. Verify migration 0016 in staging.
+
+- Added an event request size limit before form parsing and dashboard browser policies. Verify the [deployment checklist](DEPLOYMENT_REVIEW.md) in staging before a shared rollout.
+
 - Cameras now sets up one department at a time. Managers can add a new camera or move a stopped camera, then start detection for the department and watch its feeds in Live.
 - Cameras supports confirmed deletion of stopped cameras and archives departments after their cameras and employees are removed or reassigned. Live shows active departments. Employees uses the original registration and enrollment screen.
 - Camera identity matching uses the camera department and Unassigned employees. Department deletion can transfer stopped cameras and employees to a selected department before archiving.

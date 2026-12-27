@@ -28,6 +28,9 @@ def test_ingest_retry_review_evidence_and_org(
         "activity": "extended_interaction",
         "confidence": 0.9,
     }
+    person = {"name": "Second", "code": "B", "consent": True}
+    partner = client.post("/employees", json=person).json()["id"]
+    data.update(partner_id=partner, threshold_seconds=90)
     payload = {"event": json.dumps(data)}
     files = {
         "snapshot": ("fixture.jpg", b"\xff\xd8\xff\xe0fixture\xff\xd9", "image/jpeg")
@@ -47,10 +50,30 @@ def test_ingest_retry_review_evidence_and_org(
         and rows[0]["severity"] == "needs_review"
         and "snapshot_key" not in rows[0]
     )
+    assert (
+        rows[0]["partner_identity"] == "Second" and rows[0]["threshold_seconds"] == 90
+    )
     path = "/events/" + data["event_id"]
+    rejected = client.patch(
+        path, json={"status": "rejected", "rejection_reason": "wrong_activity"}
+    ).json()
+    assert rejected["rejection_reason"] == "wrong_activity"
+    assert any(
+        entry["action"] == "event.review.rejected"
+        for entry in client.get("/settings/audit").json()
+    )
+    assert (
+        client.patch(
+            "/employees/" + partner,
+            json={**person, "is_active": True, "consent": False},
+        ).status_code
+        == 200
+    )
+    assert client.get("/events").json()[0]["partner_identity"] is None
     assert (
         client.patch(path, json={"status": "confirmed"}).json()["status"] == "confirmed"
     )
+    assert client.get("/events").json()[0]["rejection_reason"] is None
     grant = client.post(path + "/evidence-url").json()["url"].removeprefix("/api")
     assert client.get(grant).content == files["snapshot"][1]
     invalid = {**data, "camera_id": str(uuid4())}
@@ -73,6 +96,7 @@ def test_ingest_retry_review_evidence_and_org(
         client.patch("/settings", json={"phone_k": 20, "phone_m": 3}).status_code == 422
     )
     client.app.dependency_overrides[manager_guard] = lambda: other
+    assert client.get("/settings/audit").json() == []
     assert client.get("/events").json() == []
     assert client.post(path + "/evidence-url").status_code == 404
     assert client.patch(path, json={"status": "rejected"}).status_code == 404
@@ -293,3 +317,16 @@ def test_camera_modes_control_fusion(
         r["severity"] == "needs_review" for r in rows if r["camera_id"] == cameras[1]
     )
     assert send(cameras[0], employee) == send(cameras[1], employee)
+
+
+def test_event_body_limit_before_form_parsing(
+    workspace: tuple[TestClient, ManagerIdentity, ManagerIdentity],
+) -> None:
+    client, _, _ = workspace
+    config = client.app.state.config
+    headers = {"X-Service-Token": config.api_service_token.get_secret_value()}
+    limit = config.max_image_bytes + config.event_overhead_bytes
+    for content in (b"x" * (limit + 1), iter([b"x" * limit, b"x"])):
+        response = client.post("/internal/events", headers=headers, content=content)
+        assert response.status_code == 413
+    assert client.get("/events").json() == []

@@ -97,7 +97,24 @@ class RuleDiagnostic(BaseModel):
     resting_fired: bool | None = None
 
 
+class FaceQuality(BaseModel):
+    usable: int = 0
+    small: int = 0
+    blurred: int = 0
+    missing: int = 0
+    multiple: int = 0
+    uncertain: int = 0
+    error: int = 0
+
+
 class CameraView(BaseModel):
+    face_quality: FaceQuality = Field(default_factory=FaceQuality)
+    references_ready: bool | None = None
+    frame_age_seconds: float | None = None
+    reconnects: int = 0
+    cpu_percent: float | None = None
+    ram_percent: float | None = None
+    stale: bool = False
     regions: list[Region]
     mode: Literal["single", "several"]
     station_id: UUID | None

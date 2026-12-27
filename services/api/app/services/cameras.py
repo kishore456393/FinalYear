@@ -21,7 +21,9 @@ from app.services.departments import area, department
 from app.services.inference_client import call_worker, worker_headers
 
 
-def view(row: Camera, metrics: dict | None = None) -> CameraView:
+def view(
+    row: Camera, metrics: dict | None = None, grace: float | None = None
+) -> CameraView:
     stats = metrics or {}
     return CameraView(
         id=row.id,
@@ -36,6 +38,17 @@ def view(row: Camera, metrics: dict | None = None) -> CameraView:
         fps=stats.get("fps", 0),
         latency_ms=stats.get("latency_ms", 0),
         gpu_memory_mb=stats.get("gpu_memory_mb", 0),
+        face_quality=stats.get("face_quality", {}),
+        references_ready=stats.get("references_ready"),
+        cpu_percent=stats.get("cpu_percent"),
+        ram_percent=stats.get("ram_percent"),
+        reconnects=stats.get("reconnects", 0),
+        frame_age_seconds=stats.get("frame_age_seconds"),
+        stale=grace is not None
+        and stats.get("status") == "online"
+        and (
+            stats.get("frame_age_seconds") is None or stats["frame_age_seconds"] > grace
+        ),
         matches=stats.get("matches", {}),
         rules=stats.get("rules", {}),
         rules_ready=stats.get("rules_ready"),
@@ -52,7 +65,9 @@ async def inventory(
         stats = (await call_worker(c, "/metrics", method="GET")).json()["cameras"]
     except HTTPException:
         stats = {str(row.id): {"status": "unavailable"} for row in rows}
-    return [view(row, stats.get(str(row.id))) for row in rows]
+    return [
+        view(row, stats.get(str(row.id)), c.coverage_poll_seconds * 2) for row in rows
+    ]
 
 
 def private_source(row: Camera, c: Settings) -> dict[str, str]:

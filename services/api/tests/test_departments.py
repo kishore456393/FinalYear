@@ -121,6 +121,7 @@ def test_hierarchy_scope_and_history(
             await assign(db, manager.org_id, manager.id, {UUID(dept)})
 
     asyncio.run(restrict())
+    assert client.get("/settings/audit").status_code == 404
     assert [g["id"] for g in client.get("/departments").json()] == [dept]
     assert client.get("/events").json() == []
     assert client.get("/employees").json() == []
